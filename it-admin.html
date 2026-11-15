@@ -192,8 +192,8 @@
         <section class="card" style="overflow:hidden;">
           <div class="table-wrap">
             <table class="data">
-              <thead><tr><th>Course Code</th><th>Course Title</th><th>Last Updated</th><th class="right">Actions</th></tr></thead>
-              <tbody id="template-rows"><tr><td colspan="4" class="t-muted" style="padding:1.5rem;">Loading…</td></tr></tbody>
+              <thead><tr><th>Course Code</th><th>Course Title</th><th>College / Program</th><th>Last Updated</th><th class="right">Actions</th></tr></thead>
+              <tbody id="template-rows"><tr><td colspan="5" class="t-muted" style="padding:1.5rem;">Loading…</td></tr></tbody>
             </table>
           </div>
         </section>
@@ -222,7 +222,7 @@
           </div>
           <div class="table-wrap">
             <table class="data dpt-table">
-              <thead><tr><th style="width:35%;">Department</th><th>Program</th></tr></thead>
+              <thead><tr><th style="width:40%;">College / Department</th><th>Program</th></tr></thead>
               <tbody id="dept-prog-rows"><tr><td colspan="2" class="t-muted" style="padding:1.5rem;">Loading…</td></tr></tbody>
             </table>
           </div>
@@ -242,8 +242,8 @@
           </div>
           <div class="table-wrap">
             <table class="data dpt-table">
-              <thead><tr><th>Department</th><th>OBTLP Template</th><th>For</th><th>Version</th><th>Status</th><th class="right">Actions</th></tr></thead>
-              <tbody id="obtlp-tpl-rows"><tr><td colspan="6" class="t-muted" style="padding:1.5rem;">Loading…</td></tr></tbody>
+              <thead><tr><th>OBTLP Template</th><th>Status</th><th class="right">Actions</th></tr></thead>
+              <tbody id="obtlp-tpl-rows"><tr><td colspan="3" class="t-muted" style="padding:1.5rem;">Loading…</td></tr></tbody>
             </table>
           </div>
           <input type="file" id="tpl-file-input" accept=".pdf,.docx,.pptx" hidden>
@@ -352,19 +352,14 @@
           <div class="field" style="grid-column:span 2;"><label class="field-label">Course Title *</label><input class="input" id="t-courseTitle" required placeholder="e.g. Systems Analysis &amp; Design" /></div>
         </div>
         <div class="grid-3" style="gap:1rem;">
-          <div class="field"><label class="field-label">Department</label><select class="input select" id="t-departmentId"><option value="">— None —</option></select></div>
-          <div class="field"><label class="field-label">Program</label><select class="input select" id="t-programId"><option value="">— None —</option></select></div>
+          <div class="field" style="grid-column:span 2;"><label class="field-label">College / Program</label><select class="input select" id="t-scope"><option value="">— None —</option></select></div>
           <div class="field"><label class="field-label">Pre-requisite / Co-requisite</label><input class="input" id="t-prerequisite" placeholder="e.g. none" /></div>
         </div>
         <div class="field">
           <label class="field-label">Course type</label>
           <select class="input select" id="t-courseCategory"><option value="">Not set</option><option value="gened">General Education</option><option value="specialized">Specialized / Professional</option></select>
         </div>
-        <div class="field">
-          <label class="field-label">OBTLP Template</label>
-          <select class="input select" id="t-obtlpTemplateId"><option value="">— No template (legacy layout) —</option></select>
-          <p class="field-hint">Which data-driven OBTLP layout this course's OBTLPs generate against. Leave as "No template" for courses that don't have an official OBTLP template yet — they keep working exactly as before.</p>
-        </div>
+        <p class="field-hint" id="t-template-hint" style="margin-top:-0.5rem;">The official OBTLP form is chosen automatically from the college / program and the course type.</p>
         <div class="field"><label class="field-label">Course Description</label><textarea class="textarea" id="t-description" rows="3" placeholder="Leave blank if not provided by the official template yet."></textarea></div>
         <div class="field">
           <label class="field-label">Intended Learning Outcomes / CILO</label>
@@ -459,8 +454,7 @@
         <button type="button" class="modal-close" id="department-modal-close"><i data-lucide="x" class="svg-icon"></i></button>
       </div>
       <form id="department-form" class="form-stack">
-        <div class="field"><label class="field-label">Code</label><input class="input" id="d-code" required placeholder="e.g. CCS" /></div>
-        <div class="field"><label class="field-label">Name</label><input class="input" id="d-name" required placeholder="e.g. College of Computing Studies" /></div>
+        <div class="field"><label class="field-label">College / Department Name</label><input class="input" id="d-name" required placeholder="e.g. College of Computing Studies" /></div>
         <div class="form-error" id="department-form-error" style="display:none;"></div>
         <button type="submit" class="btn btn-primary w-full" id="department-save-btn">Create Department</button>
       </form>
@@ -475,9 +469,8 @@
         <button type="button" class="modal-close" id="program-modal-close"><i data-lucide="x" class="svg-icon"></i></button>
       </div>
       <form id="program-form" class="form-stack" style="max-height:70vh;overflow-y:auto;padding-right:0.5rem;">
-        <div class="field"><label class="field-label">Department</label><select class="input select" id="pr-departmentId" required></select></div>
-        <div class="field"><label class="field-label">Code</label><input class="input" id="pr-code" required placeholder="e.g. BSIT" /></div>
-        <div class="field"><label class="field-label">Name</label><input class="input" id="pr-name" required placeholder="e.g. Bachelor of Science in Information Technology" /></div>
+        <div class="field"><label class="field-label">College / Department</label><select class="input select" id="pr-departmentId" required></select></div>
+        <div class="field"><label class="field-label">Program Name</label><input class="input" id="pr-name" required placeholder="e.g. Bachelor of Science in Information Technology" /></div>
         <div class="field"><label class="field-label">Program Educational Objectives intro</label><input class="input" id="pr-peoIntro" placeholder="e.g. Three to five years after graduation, ... shall:" /></div>
         <div class="field">
           <label class="field-label">Program Educational Objectives</label>
@@ -504,10 +497,8 @@
         <button type="button" class="modal-close" id="obtlp-template-modal-close"><i data-lucide="x" class="svg-icon"></i></button>
       </div>
       <form id="obtlp-template-form" class="form-stack">
-        <div class="field"><label class="field-label">Code</label><input class="input" id="ot-code" required placeholder="e.g. CHED-OBTLP-V1" /></div>
-        <div class="field"><label class="field-label">Name</label><input class="input" id="ot-name" required placeholder="e.g. CHED OBTLP (College of Engineering)" /></div>
-        <div class="field"><label class="field-label">Department</label><select class="input select" id="ot-departmentId"><option value="">— None —</option></select></div>
-        <div class="field"><label class="field-label">Program</label><select class="input select" id="ot-programId"><option value="">— None —</option></select></div>
+        <div class="field"><label class="field-label">Template Name</label><input class="input" id="ot-name" required placeholder="e.g. Official OBTLP form — College of Engineering" /></div>
+        <div class="field"><label class="field-label">College / Program</label><select class="input select" id="ot-scope"><option value="">All colleges (university-wide)</option></select></div>
         <div class="field"><label class="field-label">Course type</label><select class="input select" id="ot-courseCategory">
           <option value="">Any course</option><option value="gened">General Education</option><option value="specialized">Specialized / Professional</option></select></div>
         <div class="grid-3" style="gap:1rem;">
@@ -658,12 +649,43 @@
       function programOptions(departmentId, selected) {
         return '<option value="">Whole college</option>' + programCache
           .filter((p) => p.departmentId === departmentId)
-          .map((p) => `<option value="${esc(p.id)}" ${p.id === selected ? 'selected' : ''}>${esc(p.code)} — ${esc(p.name)}</option>`).join('');
+          .map((p) => `<option value="${esc(p.id)}" ${p.id === selected ? 'selected' : ''}>${esc(p.name)}</option>`).join('');
       }
       function deptOptions(selected, allLabel) {
         return `<option value="">${esc(allLabel)}</option>` + deptCache
-          .slice().sort((a, b) => String(a.code).localeCompare(String(b.code)))
-          .map((d) => `<option value="${esc(d.id)}" ${d.id === selected ? 'selected' : ''}>${esc(d.code)} — ${esc(d.name)}</option>`).join('');
+          .slice().sort((a, b) => String(a.name).localeCompare(String(b.name)))
+          .map((d) => `<option value="${esc(d.id)}" ${d.id === selected ? 'selected' : ''}>${esc(d.name)}</option>`).join('');
+      }
+
+      // One "College / Program" box instead of separate Department and
+      // Program boxes (adviser's note). Value "d:<id>" = a whole college,
+      // "p:<id>" = one program (its college follows from it).
+      function scopeOptionsHtml(depts, progs, departmentId, programId, noneLabel) {
+        const sel = programId ? `p:${programId}` : (departmentId ? `d:${departmentId}` : '');
+        const opt = (v, label) => `<option value="${esc(v)}" ${v === sel ? 'selected' : ''}>${esc(label)}</option>`;
+        return opt('', noneLabel) + depts.slice().sort((a, b) => String(a.name).localeCompare(String(b.name))).map((d) =>
+          `<optgroup label="${esc(d.name)}">${opt(`d:${d.id}`, `${d.name} — all programs`)}${progs
+            .filter((p) => p.departmentId === d.id)
+            .slice().sort((a, b) => String(a.name).localeCompare(String(b.name)))
+            .map((p) => opt(`p:${p.id}`, p.name)).join('')}</optgroup>`).join('');
+      }
+      function readScope(value, progs) {
+        const v = String(value || '');
+        if (v.startsWith('p:')) {
+          const prog = progs.find((p) => p.id === v.slice(2));
+          return { departmentId: prog ? prog.departmentId : '', programId: v.slice(2) };
+        }
+        if (v.startsWith('d:')) return { departmentId: v.slice(2), programId: '' };
+        return { departmentId: '', programId: '' };
+      }
+      // "Bachelor of Science in Information Technology (College of Computing
+      // Studies)" — full names, no codes.
+      function scopeLabel(depts, progs, departmentId, programId, noneLabel) {
+        const prog = programId ? progs.find((p) => p.id === programId) : null;
+        const dept = depts.find((d) => d.id === (departmentId || (prog && prog.departmentId)));
+        if (prog) return dept ? `${prog.name} (${dept.name})` : prog.name;
+        if (dept) return `${dept.name} — all programs`;
+        return noneLabel;
       }
 
       async function loadUsers() {
@@ -745,7 +767,7 @@
             try {
               await api.updateUser(u.id, { programId: sel.value });
               const p = programCache.find((x) => x.id === sel.value);
-              ui.notify('Program Updated', p ? `${u.name} now approves ${p.code} OBTLPs only.` : `${u.name} now handles the whole college.`);
+              ui.notify('Program Updated', p ? `${u.name} now approves ${p.name} OBTLPs only.` : `${u.name} now handles the whole college.`);
               loadUsers();
             } catch (err) {
               sel.value = u.programId || '';
@@ -989,7 +1011,7 @@
       // ---- Student Outcomes Map editor (depends on the selected Program) ----
       function renderSoMapEditor() {
         const container = document.getElementById('t-so-map-rows');
-        const programId = document.getElementById('t-programId').value;
+        const programId = readScope(document.getElementById('t-scope').value, programsCache).programId;
         const program = programsCache.find((p) => p.id === programId);
         if (!program || !(program.studentOutcomes || []).length) {
           container.innerHTML = '<p class="t-muted" style="font-size:0.8125rem;">Select a Program with Student Outcomes to map this course against.</p>';
@@ -1033,7 +1055,7 @@
           });
         });
       }
-      document.getElementById('t-programId').addEventListener('change', renderSoMapEditor);
+      document.getElementById('t-scope').addEventListener('change', renderSoMapEditor);
 
       // ---- Teaching & Learning Plan editor ----
       const PLAN_LIST_FIELDS = [
@@ -1291,15 +1313,22 @@
 
       async function loadTemplates() {
         templatesCache = await api.getCourseTemplates();
+        if (!departmentsCache.length || !programsCache.length) {
+          try {
+            const [d, p] = await Promise.all([api.getDepartments(), api.getPrograms()]);
+            departmentsCache = d; programsCache = p;
+          } catch (err) { /* labels fall back to "—" */ }
+        }
         const rows = document.getElementById('template-rows');
         if (!templatesCache.length) {
-          rows.innerHTML = '<tr><td colspan="4" class="t-muted" style="padding:1.5rem;">No course templates yet. Create one so new OBTLPs can auto-populate.</td></tr>';
+          rows.innerHTML = '<tr><td colspan="5" class="t-muted" style="padding:1.5rem;">No course templates yet. Create one so new OBTLPs can auto-populate.</td></tr>';
           return;
         }
         rows.innerHTML = templatesCache.map((t) => `
           <tr>
-            <td><span class="cell-strong">${t.courseCode}</span></td>
-            <td class="t-muted">${t.courseTitle || '—'}</td>
+            <td><span class="cell-strong">${esc(t.courseCode)}</span></td>
+            <td class="t-muted">${esc(t.courseTitle || '—')}</td>
+            <td class="t-muted">${esc(scopeLabel(departmentsCache, programsCache, t.departmentId, t.programId, '—'))}</td>
             <td class="t-muted">${fmtDate(t.updatedAt)}</td>
             <td>
               <div class="row-actions">
@@ -1328,9 +1357,7 @@
 
       const templateModal = document.getElementById('template-modal-overlay');
       function refreshTemplateModalSelects() {
-        populateSelect(document.getElementById('t-departmentId'), departmentsCache, 'id', (d) => `${d.code} — ${d.name}`, '— None —');
-        populateSelect(document.getElementById('t-programId'), programsCache, 'id', (p) => `${p.code} — ${p.name}`, '— None —');
-        populateSelect(document.getElementById('t-obtlpTemplateId'), obtlpTemplatesCache, 'id', (t) => `${t.code} — ${t.name}`, '— No template (legacy layout) —');
+        document.getElementById('t-scope').innerHTML = scopeOptionsHtml(departmentsCache, programsCache, '', '', '— None —');
       }
       function openTemplateModal(tpl) {
         editingTemplateId = tpl ? tpl.id : null;
@@ -1343,9 +1370,11 @@
         document.getElementById('t-effectivityText').value = (tpl && tpl.effectivityText) || '';
         document.getElementById('t-classPoliciesOverride').value = (tpl && tpl.classPoliciesOverride) || '';
         refreshTemplateModalSelects();
-        document.getElementById('t-departmentId').value = (tpl && tpl.departmentId) || '';
-        document.getElementById('t-programId').value = (tpl && tpl.programId) || '';
-        document.getElementById('t-obtlpTemplateId').value = (tpl && tpl.obtlpTemplateId) || '';
+        document.getElementById('t-scope').innerHTML = scopeOptionsHtml(departmentsCache, programsCache, (tpl && tpl.departmentId) || '', (tpl && tpl.programId) || '', '— None —');
+        const usedTpl = tpl && tpl.obtlpTemplateId ? obtlpTemplatesCache.find((x) => x.id === tpl.obtlpTemplateId) : null;
+        document.getElementById('t-template-hint').textContent = usedTpl
+          ? `Official OBTLP form used: ${usedTpl.name}. It is chosen automatically from the college / program and the course type.`
+          : 'The official OBTLP form is chosen automatically from the college / program and the course type.';
         document.getElementById('t-courseCategory').value = (tpl && tpl.courseCategory) || '';
 
         TEMPLATE_LIST_FIELDS.forEach((k) => { templateListData[k] = ['']; });
@@ -1387,9 +1416,8 @@
           prerequisite: document.getElementById('t-prerequisite').value.trim(),
           effectivityText: document.getElementById('t-effectivityText').value,
           classPoliciesOverride: document.getElementById('t-classPoliciesOverride').value,
-          departmentId: document.getElementById('t-departmentId').value,
-          programId: document.getElementById('t-programId').value,
-          obtlpTemplateId: document.getElementById('t-obtlpTemplateId').value,
+          departmentId: readScope(document.getElementById('t-scope').value, programsCache).departmentId,
+          programId: readScope(document.getElementById('t-scope').value, programsCache).programId,
           courseCategory: document.getElementById('t-courseCategory').value,
           objectives: templateListData.objectives.map((s) => (s || '').trim()).filter(Boolean),
           outcomes: templateListData.outcomes.map((s) => (s || '').trim()).filter(Boolean),
@@ -1493,7 +1521,7 @@
             reader.readAsDataURL(file);
           });
           await api.uploadObtlpTemplateFile(tpl.id, { name: file.name, dataBase64: String(dataUrl).split(',')[1] || '' });
-          ui.notify('File Inserted', `${file.name} is now the file of ${tpl.code}.`);
+          ui.notify('File Inserted', `${file.name} is now the file of ${tpl.name}.`);
           loadDepartmentsProgramsTemplates();
         } catch (err) { ui.notifyError(err); }
       });
@@ -1544,7 +1572,7 @@
         programsCache = progsFailed ? [] : progsResult.value;
         obtlpTemplatesCache = tplsFailed ? [] : tplsResult.value;
 
-        const deptCell = (d, span) => `<td rowspan="${span}" class="dpt-group"><div class="cell-strong">${esc(d.code)}</div><div class="cell-sub">${esc(d.name)}</div></td>`;
+        const deptCell = (d, span) => `<td rowspan="${span}" class="dpt-group"><div class="cell-strong">${esc(d.name)}</div></td>`;
 
         // Table 1: Department → Program.
         const progRows = document.getElementById('dept-prog-rows');
@@ -1554,7 +1582,7 @@
           progRows.innerHTML = departmentsCache.map((d) => {
             const progs = programsCache.filter((p) => p.departmentId === d.id);
             if (!progs.length) return `<tr class="dpt-first">${deptCell(d, 1)}<td class="t-muted">No programs yet</td></tr>`;
-            return progs.map((p, i) => `<tr class="${i === 0 ? 'dpt-first' : ''}">${i === 0 ? deptCell(d, progs.length) : ''}<td><div class="cell-strong">${esc(p.code)}</div><div class="cell-sub">${esc(p.name)}</div></td></tr>`).join('');
+            return progs.map((p, i) => `<tr class="${i === 0 ? 'dpt-first' : ''}">${i === 0 ? deptCell(d, progs.length) : ''}<td><div class="cell-strong">${esc(p.name)}</div></td></tr>`).join('');
           }).join('') || '<tr><td colspan="2" class="t-muted" style="padding:1.5rem;">No departments yet.</td></tr>';
         }
 
@@ -1563,7 +1591,7 @@
         // college are not shown here.
         const tplRows = document.getElementById('obtlp-tpl-rows');
         if (deptsFailed || tplsFailed) {
-          tplRows.innerHTML = FAILED_TO_LOAD_ROW(6);
+          tplRows.innerHTML = FAILED_TO_LOAD_ROW(3);
           return;
         }
         const progById = new Map(programsCache.map((p) => [p.id, p]));
@@ -1583,10 +1611,9 @@
           const fileLink = t.file
             ? `<button type="button" class="tpl-file-link" data-open-tpl-file="${t.id}" title="Open ${esc(t.file.name)}">${icon('paperclip')}<span>${esc(t.file.name)}</span></button>`
             : '';
+          const forWhom = scopeLabel(departmentsCache, programsCache, t.departmentId, t.programId, 'All colleges (university-wide)');
           return `
-            <td><div class="cell-strong">${esc(t.code)}</div><div class="cell-sub">${esc(t.name)}</div>${prog ? `<div class="cell-sub">${esc(prog.code)} only</div>` : ''}${fileLink}</td>
-            <td>${cat}</td>
-            <td class="t-muted">${esc(t.version || '—')}</td>
+            <td><div class="cell-strong">${esc(t.name)}</div><div class="cell-sub">${esc(forWhom)} · Version ${esc(t.version || '1')} · ${cat}</div>${fileLink}</td>
             <td><button type="button" class="badge ${t.active ? 'badge-approved' : 'badge-draft'}" data-toggle-template="${t.id}" style="cursor:pointer;border:none;">${t.active ? 'Active' : 'Inactive'}</button></td>
             <td class="right">
               <div class="action-menu">
@@ -1600,14 +1627,16 @@
                   <button type="button" role="menuitem" class="action-menu-item" data-manage-sections="${t.id}">${icon('layers')} Manage sections</button>
                   <button type="button" role="menuitem" class="action-menu-item" data-manage-courses="${t.id}">${icon('book-open-check')} Assign courses</button>
                   <div class="action-menu-sep" role="separator"></div>
-                  <button type="button" role="menuitem" class="action-menu-item danger" data-delete-obtlp="${t.id}" data-code="${esc(t.code)}">${icon('trash-2')} Delete</button>
+                  <button type="button" role="menuitem" class="action-menu-item danger" data-delete-obtlp="${t.id}" data-code="${esc(t.name)}">${icon('trash-2')} Delete</button>
                 </div>
               </div>
             </td>`;
         };
-        tplRows.innerHTML = groups.map((g) => g.tpls.map((t, i) =>
-          `<tr class="${i === 0 ? 'dpt-first' : ''}">${i === 0 ? deptCell(g.dept, g.tpls.length) : ''}${tplCells(t)}</tr>`
-        ).join('')).join('') || '<tr><td colspan="6" class="t-muted" style="padding:1.5rem;">No OBTLP templates yet.</td></tr>';
+        // University-wide templates (e.g. General Education) first, then each
+        // college's own; one row per template.
+        const ordered = obtlpTemplatesCache.filter((t) => !deptOf(t)).concat(groups.reduce((all, g) => all.concat(g.tpls), []));
+        tplRows.innerHTML = ordered.map((t) => `<tr>${tplCells(t)}</tr>`).join('')
+          || '<tr><td colspan="3" class="t-muted" style="padding:1.5rem;">No OBTLP templates yet.</td></tr>';
         if (window.lucide) lucide.createIcons();
         bindActionMenus(tplRows);
 
@@ -1628,7 +1657,7 @@
             if (name === null) return;
             try {
               const copy = await api.duplicateObtlpTemplate(src.id, { name: name.trim() });
-              ui.notify('Template Generated', `${copy.code} was created. Edit it to set its college and course type, and adjust its sections.`);
+              ui.notify('Template Generated', `${copy.name} was created. Edit it to set its college / program and course type, and adjust its sections.`);
               await loadDepartmentsProgramsTemplates();
               openObtlpTemplateModal(obtlpTemplatesCache.find((t) => t.id === copy.id));
             } catch (err) { ui.notifyError(err); }
@@ -1672,7 +1701,6 @@
         editingDepartmentId = dept ? dept.id : null;
         document.getElementById('department-modal-title').textContent = dept ? 'Edit Department' : 'New Department';
         document.getElementById('department-save-btn').textContent = dept ? 'Save Department' : 'Create Department';
-        document.getElementById('d-code').value = dept ? dept.code : '';
         document.getElementById('d-name').value = dept ? dept.name : '';
         document.getElementById('department-form-error').style.display = 'none';
         departmentModal.style.display = 'flex';
@@ -1684,11 +1712,11 @@
         e.preventDefault();
         const errEl = document.getElementById('department-form-error');
         errEl.style.display = 'none';
-        const body = { code: document.getElementById('d-code').value.trim(), name: document.getElementById('d-name').value.trim() };
+        const body = { name: document.getElementById('d-name').value.trim() };
         try {
           if (editingDepartmentId) {
             await api.updateDepartment(editingDepartmentId, body);
-            ui.notify('Department Updated', `${body.code} has been saved.`);
+            ui.notify('Department Updated', `${body.name} has been saved.`);
           } else {
             await api.createDepartment(body);
             ui.notify('Department Created', 'The department is now available for programs and templates.');
@@ -1768,12 +1796,11 @@
 
       function openProgramModal(program) {
         editingProgramId = program ? program.id : null;
-        document.getElementById('program-modal-title').textContent = program ? `Edit Program — ${program.code}` : 'New Program';
+        document.getElementById('program-modal-title').textContent = program ? `Edit Program — ${program.name}` : 'New Program';
         document.getElementById('program-save-btn').textContent = program ? 'Save Program' : 'Create Program';
         document.getElementById('program-form').reset();
-        populateSelect(document.getElementById('pr-departmentId'), departmentsCache, 'id', (d) => `${d.code} — ${d.name}`, 'Select a department');
+        populateSelect(document.getElementById('pr-departmentId'), departmentsCache.slice().sort((a, b) => String(a.name).localeCompare(String(b.name))), 'id', (d) => d.name, 'Select a college / department');
         document.getElementById('pr-departmentId').value = program ? program.departmentId : '';
-        document.getElementById('pr-code').value = program ? program.code : '';
         document.getElementById('pr-name').value = program ? program.name : '';
         document.getElementById('pr-peoIntro').value = program ? (program.peoIntro || '') : '';
         programPeoData = (program && program.peo && program.peo.length) ? program.peo.slice() : [''];
@@ -1792,24 +1819,23 @@
         errEl.style.display = 'none';
         const body = {
           departmentId: document.getElementById('pr-departmentId').value,
-          code: document.getElementById('pr-code').value.trim(),
           name: document.getElementById('pr-name').value.trim(),
           peoIntro: document.getElementById('pr-peoIntro').value.trim(),
           peo: programPeoData.map((s) => (s || '').trim()).filter(Boolean),
           studentOutcomes: programSoData.map((s) => ({ code: (s.code || '').trim(), description: (s.description || '').trim() })).filter((s) => s.code)
         };
-        if (!body.departmentId || !body.code || !body.name) {
-          errEl.textContent = 'Department, code, and name are required.';
+        if (!body.departmentId || !body.name) {
+          errEl.textContent = 'College / department and program name are required.';
           errEl.style.display = 'block';
           return;
         }
         try {
           if (editingProgramId) {
             await api.updateProgram(editingProgramId, body);
-            ui.notify('Program Updated', `${body.code} has been saved.`);
+            ui.notify('Program Updated', `${body.name} has been saved.`);
           } else {
             await api.createProgram(body);
-            ui.notify('Program Created', `${body.code} is now available for course templates.`);
+            ui.notify('Program Created', `${body.name} is now available for course templates.`);
           }
           programModal.style.display = 'none';
           loadDepartmentsProgramsTemplates();
@@ -1839,14 +1865,10 @@
 
       function openObtlpTemplateModal(tpl) {
         editingObtlpTemplateId = tpl ? tpl.id : null;
-        document.getElementById('obtlp-template-modal-title').textContent = tpl ? `Edit Template — ${tpl.code}` : 'New OBTLP Template';
+        document.getElementById('obtlp-template-modal-title').textContent = tpl ? `Edit Template — ${tpl.name}` : 'New OBTLP Template';
         document.getElementById('obtlp-template-save-btn').textContent = tpl ? 'Save Template' : 'Create Template';
-        document.getElementById('ot-code').value = tpl ? tpl.code : '';
         document.getElementById('ot-name').value = tpl ? tpl.name : '';
-        populateSelect(document.getElementById('ot-departmentId'), departmentsCache, 'id', (d) => `${d.code} — ${d.name}`, '— None —');
-        populateSelect(document.getElementById('ot-programId'), programsCache, 'id', (p) => `${p.code} — ${p.name}`, '— None —');
-        document.getElementById('ot-departmentId').value = tpl ? (tpl.departmentId || '') : '';
-        document.getElementById('ot-programId').value = tpl ? (tpl.programId || '') : '';
+        document.getElementById('ot-scope').innerHTML = scopeOptionsHtml(departmentsCache, programsCache, tpl ? (tpl.departmentId || '') : '', tpl ? (tpl.programId || '') : '', 'All colleges (university-wide)');
         document.getElementById('ot-version').value = tpl ? (tpl.version || '') : '1';
         document.getElementById('ot-formCode').value = tpl ? (tpl.formCode || '') : '';
         document.getElementById('ot-effectivityText').value = tpl ? (tpl.effectivityText || '') : '';
@@ -1863,18 +1885,17 @@
         const errEl = document.getElementById('obtlp-template-form-error');
         errEl.style.display = 'none';
         const body = {
-          code: document.getElementById('ot-code').value.trim(),
           name: document.getElementById('ot-name').value.trim(),
-          departmentId: document.getElementById('ot-departmentId').value,
-          programId: document.getElementById('ot-programId').value,
+          departmentId: readScope(document.getElementById('ot-scope').value, programsCache).departmentId,
+          programId: readScope(document.getElementById('ot-scope').value, programsCache).programId,
           version: document.getElementById('ot-version').value.trim(),
           formCode: document.getElementById('ot-formCode').value.trim(),
           effectivityText: document.getElementById('ot-effectivityText').value,
           active: document.getElementById('ot-active').checked,
           courseCategory: document.getElementById('ot-courseCategory').value
         };
-        if (!body.code || !body.name) {
-          errEl.textContent = 'Code and Name are required.';
+        if (!body.name) {
+          errEl.textContent = 'Template name is required.';
           errEl.style.display = 'block';
           return;
         }
@@ -1882,10 +1903,10 @@
         try {
           if (editingObtlpTemplateId) {
             await api.updateObtlpTemplate(editingObtlpTemplateId, body);
-            ui.notify('Template Updated', `${body.code} has been saved.`);
+            ui.notify('Template Updated', `${body.name} has been saved.`);
           } else {
             await api.createObtlpTemplate(body);
-            ui.notify('Template Created', `${body.code} was created with a starter set of sections — use "Manage Sections" to customize it.`);
+            ui.notify('Template Created', `${body.name} was created with a starter set of sections — use "Manage Sections" to customize it.`);
           }
           obtlpTemplateModal.style.display = 'none';
           loadDepartmentsProgramsTemplates();
@@ -2026,7 +2047,7 @@
         if (!tpl) return;
         sectionsEditingTemplate = tpl;
         sectionsData = JSON.parse(JSON.stringify(tpl.sections || []));
-        document.getElementById('sections-modal-title').textContent = `Manage Sections — ${tpl.code}`;
+        document.getElementById('sections-modal-title').textContent = `Manage Sections — ${tpl.name}`;
         document.getElementById('sections-form-error').style.display = 'none';
         renderSectionsList();
         sectionsModal.style.display = 'flex';
@@ -2048,7 +2069,7 @@
         }
         try {
           await api.updateObtlpTemplate(sectionsEditingTemplate.id, { sections: sectionsData });
-          ui.notify('Sections Saved', `${sectionsEditingTemplate.code}'s sections have been updated.`);
+          ui.notify('Sections Saved', `${sectionsEditingTemplate.name}: sections updated.`);
           sectionsModal.style.display = 'none';
           loadDepartmentsProgramsTemplates();
         } catch (err) {
@@ -2074,8 +2095,8 @@
             <label style="display:flex;align-items:flex-start;gap:0.625rem;padding:0.5rem 0;border-bottom:1px solid var(--border);">
               <input type="checkbox" data-course-check="${t.id}" ${t.obtlpTemplateId === coursesEditingTemplate.id ? 'checked' : ''} style="margin-top:0.25rem;" />
               <span style="flex:1;font-size:0.8125rem;">
-                <b>${t.courseCode}</b> — ${t.courseTitle || 'Untitled'}
-                ${otherTpl ? `<br><span class="t-muted">Currently assigned to "${otherTpl.code}" — checking this will move it here.</span>` : ''}
+                <b>${esc(t.courseCode)}</b> — ${esc(t.courseTitle || 'Untitled')}${t.programId || t.departmentId ? ` <span class="t-muted">· ${esc(scopeLabel(departmentsCache, programsCache, t.departmentId, t.programId, ''))}</span>` : ''}
+                ${otherTpl ? `<br><span class="t-muted">Currently assigned to "${otherTpl.name}" — checking this will move it here.</span>` : ''}
               </span>
             </label>
           `;
@@ -2101,7 +2122,7 @@
       function openCoursesModal(tpl) {
         if (!tpl) return;
         coursesEditingTemplate = tpl;
-        document.getElementById('courses-modal-title').textContent = `Assign Courses — ${tpl.code}`;
+        document.getElementById('courses-modal-title').textContent = `Assign Courses — ${tpl.name}`;
         renderCoursesAssignList();
         coursesModal.style.display = 'flex';
       }

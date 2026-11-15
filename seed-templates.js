@@ -175,7 +175,7 @@ function applyOfficialTemplates(db, data, store) {
   let tpl = db.obtlpTemplates.find((t) => t.code === 'CCS-OBTLP-V1');
   if (!tpl) {
     tpl = {
-      id: store.nextId('tpl'), code: 'CCS-OBTLP-V1', name: 'CCS OBTLP (College of Computing Studies)',
+      id: store.nextId('tpl'), code: 'CCS-OBTLP-V1', name: 'College of Computing Studies – Official Form',
       departmentId: dept.id, programId: '', version: '1',
       formCode: 'PNC:AA-FO-06 rev.2 08182023', effectivityText: EFFECTIVITY,
       active: true, madeDepartmentWide: true, sections: TEMPLATE_SECTIONS, createdAt: now, updatedAt: now

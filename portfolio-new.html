@@ -86,17 +86,11 @@
           <div class="grid-3">
             <div class="card card-pad span-2" style="margin-bottom:1.5rem;">
               <h3 class="card-title" style="margin-bottom:1rem;">Course Information</h3>
-              <div class="grid-3" style="gap:1rem;margin-bottom:1rem;">
-                <div class="field">
-                  <label class="field-label">Department</label>
-                  <button type="button" class="select" id="course-department-select"></button>
-                  <input type="hidden" id="f-departmentId" />
-                </div>
-                <div class="field" style="grid-column:span 2;">
-                  <label class="field-label">Program</label>
-                  <button type="button" class="select" id="course-program-select"></button>
-                  <input type="hidden" id="f-programId" />
-                </div>
+              <div class="field" style="margin-bottom:1rem;">
+                <label class="field-label">College / Program</label>
+                <button type="button" class="select" id="course-program-select"></button>
+                <input type="hidden" id="f-departmentId" />
+                <input type="hidden" id="f-programId" />
               </div>
               <div class="field" style="margin-bottom:1rem;">
                 <label class="field-label">Course *</label>
@@ -464,8 +458,15 @@
       // Phase 1: Department -> Program -> Course cascading selects, distinct
       // from the Faculty Information "Department" combobox above (deptDD),
       // which is the faculty member's own home department.
-      let courseDeptDD = null;
       let courseProgDD = null;
+      // One "College / Program" box (adviser's note: no separate Department
+      // and Program boxes, and full names instead of codes).
+      function collegeProgramLabel(deptId, progId) {
+        const prog = progId ? allPrograms.find((p) => p.id === progId) : null;
+        const dept = departments.find((d) => d.id === (deptId || (prog && prog.departmentId)));
+        if (prog) return dept ? `${prog.name} (${dept.name})` : prog.name;
+        return dept ? `${dept.name} — all programs` : '';
+      }
 
       function courseLabel(c) {
         return `${c.code || '(no code)'} — ${c.title || '(untitled)'}`;
@@ -580,18 +581,15 @@
         }
         officialTemplateId = tpl.obtlpTemplateId || '';
 
-        if (tpl.departmentId) {
-          document.getElementById('f-departmentId').value = tpl.departmentId;
-          const d = departments.find((x) => x.id === tpl.departmentId);
-          if (d && courseDeptDD) courseDeptDD.setValue(`${d.code} — ${d.name}`);
-        }
+        if (tpl.departmentId) document.getElementById('f-departmentId').value = tpl.departmentId;
         if (tpl.programId) {
           document.getElementById('f-programId').value = tpl.programId;
           resolvedProgram = allPrograms.find((p) => p.id === tpl.programId) || null;
-          if (resolvedProgram && courseProgDD) courseProgDD.setValue(`${resolvedProgram.code} — ${resolvedProgram.name}`);
+          if (resolvedProgram && !tpl.departmentId) document.getElementById('f-departmentId').value = resolvedProgram.departmentId;
         } else {
           resolvedProgram = null;
         }
+        if (courseProgDD) courseProgDD.setValue(collegeProgramLabel(document.getElementById('f-departmentId').value, document.getElementById('f-programId').value));
 
         resolvedTemplate = structuredData.templateId
           ? (obtlpTemplates.find((t) => t.id === structuredData.templateId && t.active) || null)
@@ -761,12 +759,12 @@
         const ord = ['', '1st', '2nd', '3rd', '4th', '5th', '6th'];
         if (rows.length) {
           el.className = 'field-hint t-success';
-          el.textContent = `In the ${prog.code} plan of study: ${rows.map((r) => `${ord[r.yearLevel]} Year · ${r.semester}`).join('; ')}.`;
+          el.textContent = `In the ${prog.name} plan of study: ${rows.map((r) => `${ord[r.yearLevel]} Year · ${r.semester}`).join('; ')}.`;
           const sem = document.getElementById('f-semester').value;
           if (!rows.some((r) => r.semester === sem)) el.textContent += ` (You chose ${sem}.)`;
         } else {
           el.className = 'field-hint t-destructive';
-          el.textContent = `This course is not in the ${prog.code} plan of study. Check the course and program, or ask your Department Chair to add it to the curriculum.`;
+          el.textContent = `This course is not in the ${prog.name} plan of study. Check the course and program, or ask your Department Chair to add it to the curriculum.`;
         }
         el.style.display = 'block';
       }
@@ -862,13 +860,7 @@
         if (deptDD) deptDD.setValue(document.getElementById('f-facultyDepartment').value || '');
         if (yearDD) yearDD.setValue(document.getElementById('f-academicYear').value || '');
 
-        const deptId = document.getElementById('f-departmentId').value;
-        const dept = deptId ? departments.find((d) => d.id === deptId) : null;
-        if (courseDeptDD) courseDeptDD.setValue(dept ? `${dept.code} — ${dept.name}` : '');
-
-        const progId = document.getElementById('f-programId').value;
-        const prog = progId ? allPrograms.find((p) => p.id === progId) : null;
-        if (courseProgDD) courseProgDD.setValue(prog ? `${prog.code} — ${prog.name}` : '');
+        if (courseProgDD) courseProgDD.setValue(collegeProgramLabel(document.getElementById('f-departmentId').value, document.getElementById('f-programId').value));
       }
 
       const courseModal = document.getElementById('course-modal');
@@ -892,59 +884,40 @@
       });
 
       if (window.__OBTLP_SELECT_DD__) {
-        courseDeptDD = window.__OBTLP_SELECT_DD__.attach(document.getElementById('course-department-select'), {
-          placeholder: 'Select Department',
-          searchPlaceholder: 'Search department…',
-          getItems: (query) => {
-            const q = query.trim().toLowerCase();
-            let list = departments;
-            if (q) list = list.filter((d) => d.name.toLowerCase().includes(q) || d.code.toLowerCase().includes(q));
-            return list.slice(0, 50).map((d) => ({ label: `${d.code} — ${d.name}`, data: d }));
-          },
-          isSelected: (item) => item.data.id === document.getElementById('f-departmentId').value,
-          onSelect: (item) => {
-            document.getElementById('f-departmentId').value = item.data.id;
-            courseDeptDD.setValue(`${item.data.code} — ${item.data.name}`);
-            // Changing department invalidates any previously chosen program.
-            document.getElementById('f-programId').value = '';
-            resolvedProgram = null;
-            if (courseProgDD) courseProgDD.setValue('');
-          },
-          emptyText: 'No departments yet — an IT Administrator can add one.'
-        });
-
         courseProgDD = window.__OBTLP_SELECT_DD__.attach(document.getElementById('course-program-select'), {
-          placeholder: 'Select Program',
-          searchPlaceholder: 'Search program…',
+          placeholder: 'Select College / Program',
+          searchPlaceholder: 'Search college or program…',
           getItems: (query) => {
-            const deptId = document.getElementById('f-departmentId').value;
             const q = query.trim().toLowerCase();
-            let list = deptId ? allPrograms.filter((p) => p.departmentId === deptId) : allPrograms;
-            if (q) list = list.filter((p) => p.name.toLowerCase().includes(q) || p.code.toLowerCase().includes(q));
-            return list.slice(0, 50).map((p) => ({ label: `${p.code} — ${p.name}`, data: p }));
+            const byName = (a, b) => String(a.name).localeCompare(String(b.name));
+            const items = [];
+            departments.slice().sort(byName).forEach((d) => {
+              allPrograms.filter((p) => p.departmentId === d.id).sort(byName)
+                .forEach((p) => items.push({ label: `${p.name} (${d.name})`, data: { dept: d, prog: p } }));
+              items.push({ label: `${d.name} — all programs`, data: { dept: d, prog: null } });
+            });
+            return (q ? items.filter((it) => it.label.toLowerCase().includes(q)) : items).slice(0, 80);
           },
-          isSelected: (item) => item.data.id === document.getElementById('f-programId').value,
+          isSelected: (item) => item.data.dept.id === document.getElementById('f-departmentId').value
+            && ((item.data.prog && item.data.prog.id) || '') === document.getElementById('f-programId').value,
           onSelect: (item) => {
-            document.getElementById('f-programId').value = item.data.id;
-            resolvedProgram = item.data;
-            courseProgDD.setValue(`${item.data.code} — ${item.data.name}`);
-            if (!document.getElementById('f-departmentId').value) {
-              document.getElementById('f-departmentId').value = item.data.departmentId;
-              const d = departments.find((x) => x.id === item.data.departmentId);
-              if (d && courseDeptDD) courseDeptDD.setValue(`${d.code} — ${d.name}`);
-            }
+            const prog = item.data.prog;
+            document.getElementById('f-departmentId').value = item.data.dept.id;
+            document.getElementById('f-programId').value = prog ? prog.id : '';
+            resolvedProgram = prog;
+            courseProgDD.setValue(item.label);
             // Switching Program re-resolves the course's official template
             // (CCS102 BSCS and CCS102 BSIT are different documents).
             const selectedCode = document.getElementById('f-courseCode').value.trim();
-            if (selectedCode) {
+            if (selectedCode && prog) {
               const lc = selectedCode.toLowerCase();
-              const inProgram = courseTemplates.some((t) => t.programId === item.data.id && String(t.courseCode || '').toLowerCase() === lc);
+              const inProgram = courseTemplates.some((t) => t.programId === prog.id && String(t.courseCode || '').toLowerCase() === lc);
               const templatedElsewhere = courseTemplates.some((t) => String(t.courseCode || '').toLowerCase() === lc);
               if (inProgram) loadCourseTemplateFor(selectedCode, true);
               else if (templatedElsewhere) clearCourseSelection();
             }
           },
-          emptyText: 'No programs yet — pick a department or ask IT to add one.'
+          emptyText: 'No colleges or programs yet — ask an IT Administrator to add them.'
         });
 
         courseDD = window.__OBTLP_SELECT_DD__.attach(document.getElementById('course-select'), {

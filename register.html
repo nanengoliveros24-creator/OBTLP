@@ -129,7 +129,7 @@
       (Array.isArray(list) ? list : []).forEach((d) => {
         const o = document.createElement('option');
         o.value = d.id;
-        o.textContent = `${d.code} — ${d.name}`;
+        o.textContent = d.name;
         sel.appendChild(o);
       });
     }).catch(() => {});

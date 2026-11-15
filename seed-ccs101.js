@@ -146,7 +146,7 @@ if (!template) {
   template = {
     id: store.nextId('tpl'),
     code: 'CCS-OBTLP-V1',
-    name: 'CCS OBTLP (College of Computing Studies)',
+    name: 'College of Computing Studies – Official Form',
     departmentId: dept.id,
     programId: program.id,
     version: '1',

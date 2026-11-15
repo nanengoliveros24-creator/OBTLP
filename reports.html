@@ -149,7 +149,7 @@
         title: 'Per College',
         help: 'Submission status by college.',
         cols: ['College', 'Faculty', 'Submitted', 'Not submitted', 'OBTLPs', 'Approved', 'In approval', 'For revision', 'Late'],
-        rows: (r) => r.byDepartment.map((d) => [`${d.code} — ${d.name}`, String(d.faculty), String(d.submittedFaculty), String(d.unsubmittedFaculty), String(d.obtlps), String(d.approved), String(d.pending), String(d.revision), String(d.late)])
+        rows: (r) => r.byDepartment.map((d) => [d.name, String(d.faculty), String(d.submittedFaculty), String(d.unsubmittedFaculty), String(d.obtlps), String(d.approved), String(d.pending), String(d.revision), String(d.late)])
       }
     };
     function statusOf(o) {
@@ -211,7 +211,7 @@
       const key = `${report.term.academicYear}|${report.term.semester}`;
       const terms = report.terms.length ? report.terms : [report.term];
       termSel.innerHTML = terms.map((t) => `<option value="${esc(t.academicYear)}|${esc(t.semester)}" ${`${t.academicYear}|${t.semester}` === key ? 'selected' : ''}>${esc(t.semester)} · ${esc(t.academicYear || '—')}</option>`).join('');
-      const deptName = report.departmentId ? (departments.find((d) => d.id === report.departmentId) || {}).code : (university ? 'All colleges' : '');
+      const deptName = report.departmentId ? (departments.find((d) => d.id === report.departmentId) || {}).name : (university ? 'All colleges' : '');
       document.getElementById('print-title').textContent = `OBTLP Report · ${report.term.semester} ${report.term.academicYear}${deptName ? ` · ${deptName}` : ''}`;
       renderDeadlineBox();
       renderStats();
@@ -247,7 +247,7 @@
       if (!list.length) { ul.innerHTML = '<li class="t-muted">No deadlines yet.</li>'; return; }
       list.sort((a, b) => String(b.dueDate).localeCompare(String(a.dueDate)));
       ul.innerHTML = list.map((d) => {
-        const dept = d.departmentId ? (departments.find((x) => x.id === d.departmentId) || {}).code || 'College' : 'All colleges';
+        const dept = d.departmentId ? (departments.find((x) => x.id === d.departmentId) || {}).name || 'College' : 'All colleges';
         const past = new Date(`${d.dueDate}T23:59:59+08:00`).getTime() < Date.now();
         return `<li><div><b>${esc(d.semester)} · ${esc(d.academicYear)}</b> <span class="badge ${past ? 'badge-draft' : 'badge-pending'}">${past ? 'Passed' : 'Upcoming'}</span><br>
           <span class="t-muted">Due ${esc(dueText(d.dueDate))} · ${esc(dept)}${d.note ? ` · ${esc(d.note)}` : ''}</span></div>
@@ -302,7 +302,7 @@
       if (role !== 'chair') document.getElementById('btn-remind').style.display = '';
       departments = await fetch('/api/public/departments').then((r) => r.json()).catch(() => []);
       if (university) {
-        const opts = '<option value="">All colleges</option>' + departments.map((d) => `<option value="${esc(d.id)}">${esc(d.code)} — ${esc(d.name)}</option>`).join('');
+        const opts = '<option value="">All colleges</option>' + departments.map((d) => `<option value="${esc(d.id)}">${esc(d.name)}</option>`).join('');
         document.getElementById('f-dept').innerHTML = opts;
         document.getElementById('d-dept').innerHTML = opts;
         document.getElementById('f-dept-field').style.display = '';

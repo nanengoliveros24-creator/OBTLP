@@ -47,7 +47,7 @@ function applyCourseCategories(db, store) {
   if (!ge) {
     const ccs = db.obtlpTemplates.find((t) => t.code === 'CCS-OBTLP-V1') || {};
     ge = {
-      id: store.nextId('tpl'), code: GE_CODE, name: 'General Education OBTLP (all colleges)',
+      id: store.nextId('tpl'), code: GE_CODE, name: 'General Education – Official Form (all colleges)',
       departmentId: '', programId: '', version: '1', courseCategory: 'gened',
       formCode: ccs.formCode || 'PNC:AA-FO-06 rev.2 08182023', effectivityText: ccs.effectivityText || '',
       active: true, sections: geSections(), createdAt: now, updatedAt: now
@@ -55,6 +55,19 @@ function applyCourseCategories(db, store) {
     db.obtlpTemplates.push(ge);
     changed = true; log(`template ${GE_CODE} created`);
   }
+
+  // Template names without codes (adviser's note, Oct 2026). Only a name
+  // still equal to the old seeded default is renamed, so a name an IT
+  // Administrator typed stays as it is.
+  const RENAMES = {
+    'CCS-OBTLP-V1': ['CCS OBTLP (College of Computing Studies)', 'College of Computing Studies – Official Form'],
+    'COED-CO-V1': ['COED Course Outline (College of Education)', 'College of Education – Course Outline'],
+    [GE_CODE]: ['General Education OBTLP (all colleges)', 'General Education – Official Form (all colleges)']
+  };
+  db.obtlpTemplates.forEach((t) => {
+    const r = RENAMES[t.code];
+    if (r && t.name === r[0]) { t.name = r[1]; changed = true; log(`template ${t.code} renamed to "${r[1]}"`); }
+  });
 
   db.courseTemplates.forEach((t) => {
     if (t.courseCategory !== undefined) return;

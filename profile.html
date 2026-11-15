@@ -173,7 +173,7 @@
           const sel = document.getElementById('p-department');
           (Array.isArray(depts) ? depts : []).forEach((d) => {
             const o = document.createElement('option');
-            o.value = d.id; o.textContent = `${d.code} — ${d.name}`;
+            o.value = d.id; o.textContent = d.name;
             sel.appendChild(o);
           });
           sel.value = me.departmentId || '';

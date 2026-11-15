@@ -653,6 +653,38 @@ function sanitizeSignatories(v) {
 // selectors can't be pointed at nonsense — friendly 400s instead of silently
 // accepting a broken link (which would just fail to resolve a template
 // later, invisibly). Empty strings are always allowed (means "not set").
+// Short codes are kept for internal use only (matching, file names); the
+// screens show full college and program names. When an IT Administrator
+// adds a college, program or OBTLP template without a code, one is made
+// from the name: "Bachelor of Science in Information Technology" -> BSIT.
+const CODE_SKIP_WORDS = new Set(['of', 'in', 'and', 'the', 'for', 'major', 'with', '&', '-', '–', '—']);
+function deriveCode(name, taken) {
+  const words = String(name || '').replace(/[()]/g, ' ').split(/\s+/).filter(Boolean);
+  let base = words.filter((w) => !CODE_SKIP_WORDS.has(w.toLowerCase())).map((w) => w[0]).join('').toUpperCase().replace(/[^A-Z0-9]/g, '');
+  if (!base) base = 'X';
+  let code = base;
+  for (let n = 2; taken(code); n++) code = `${base}${n}`;
+  return code;
+}
+
+// The OBTLP template a course template uses, picked from its college,
+// program and course type (the IT Administrator no longer chooses it in a
+// separate box). Program template first, then the college's own template
+// (exact course type before "any course"), then a university-wide one
+// (e.g. the General Education template). '' when none fits.
+function resolveObtlpTemplateId(db, departmentId, programId, courseCategory) {
+  const active = (db.obtlpTemplates || []).filter((t) => t.active !== false);
+  const cat = String(courseCategory || '');
+  const fits = (t) => !t.courseCategory || !cat || t.courseCategory === cat;
+  const rank = (list) => list.filter(fits).sort((a, b) => (b.courseCategory === cat && !!cat) - (a.courseCategory === cat && !!cat))[0];
+  const prog = programId ? (db.programs || []).find((p) => p.id === programId) : null;
+  const deptId = departmentId || (prog ? prog.departmentId : '');
+  const pick = (programId && rank(active.filter((t) => t.programId === programId)))
+    || (deptId && rank(active.filter((t) => t.departmentId === deptId && !t.programId)))
+    || (cat && active.find((t) => !t.departmentId && !t.programId && t.courseCategory === cat));
+  return pick ? pick.id : '';
+}
+
 function assertDeptProgramLink(db, departmentId, programId) {
   const deptId = String(departmentId || '').trim();
   const progId = String(programId || '').trim();
@@ -1365,16 +1397,19 @@ const routes = {
     auth: true,
     roles: ['it'],
     handler: (db, ctx, query, body) => {
-      const code = String(body.code || '').trim();
       const name = String(body.name || '').trim();
-      if (!code || !name) throw { status: 400, message: 'Department code and name are required.' };
+      if (!name) throw { status: 400, message: 'College / department name is required.' };
       if (!db.departments) db.departments = [];
-      if (db.departments.some((d) => d.code.toLowerCase() === code.toLowerCase())) {
-        throw { status: 409, message: `A department with code ${code} already exists.` };
+      if (db.departments.some((d) => String(d.name || '').toLowerCase() === name.toLowerCase())) {
+        throw { status: 409, message: `${name} already exists.` };
       }
+      const codeTaken = (c) => db.departments.some((d) => String(d.code || '').toLowerCase() === c.toLowerCase());
+      let code = String(body.code || '').trim();
+      if (code && codeTaken(code)) throw { status: 409, message: `A department with code ${code} already exists.` };
+      if (!code) code = deriveCode(name, codeTaken);
       const dept = { id: store.nextId('dept'), code, name, createdAt: store.nowIso() };
       db.departments.push(dept);
-      pushAudit(db, { actor: ctx.user.id, action: 'department-create', portfolioId: null, detail: `Created department ${code} — ${name}` });
+      pushAudit(db, { actor: ctx.user.id, action: 'department-create', portfolioId: null, detail: `Created department ${name}` });
       return { status: 201, data: dept };
     }
   },
@@ -1385,9 +1420,9 @@ const routes = {
     handler: (db, ctx, query, body, params) => {
       const dept = (db.departments || []).find((d) => d.id === params.id);
       if (!dept) throw { status: 404, message: 'Department not found.' };
-      if (body.code !== undefined) dept.code = String(body.code).trim();
-      if (body.name !== undefined) dept.name = String(body.name).trim();
-      pushAudit(db, { actor: ctx.user.id, action: 'department-update', portfolioId: null, detail: `Updated department ${dept.code}` });
+      if (body.code !== undefined && String(body.code).trim()) dept.code = String(body.code).trim();
+      if (body.name !== undefined && String(body.name).trim()) dept.name = String(body.name).trim();
+      pushAudit(db, { actor: ctx.user.id, action: 'department-update', portfolioId: null, detail: `Updated department ${dept.name}` });
       return { status: 200, data: dept };
     }
   },
@@ -1402,7 +1437,7 @@ const routes = {
         throw { status: 409, message: 'This department still has programs under it. Remove those first.' };
       }
       db.departments = db.departments.filter((d) => d.id !== dept.id);
-      pushAudit(db, { actor: ctx.user.id, action: 'department-delete', portfolioId: null, detail: `Deleted department ${dept.code}` });
+      pushAudit(db, { actor: ctx.user.id, action: 'department-delete', portfolioId: null, detail: `Deleted department ${dept.name}` });
       return { status: 200, data: { ok: true } };
     }
   },
@@ -1423,14 +1458,17 @@ const routes = {
     roles: ['it'],
     handler: (db, ctx, query, body) => {
       const departmentId = String(body.departmentId || '').trim();
-      const code = String(body.code || '').trim();
       const name = String(body.name || '').trim();
-      if (!departmentId || !code || !name) throw { status: 400, message: 'Department, program code, and program name are required.' };
+      if (!departmentId || !name) throw { status: 400, message: 'College / department and program name are required.' };
       if (!(db.departments || []).some((d) => d.id === departmentId)) throw { status: 400, message: 'Unknown department.' };
       if (!db.programs) db.programs = [];
-      if (db.programs.some((p) => p.code.toLowerCase() === code.toLowerCase() && p.departmentId === departmentId)) {
-        throw { status: 409, message: `A program with code ${code} already exists in this department.` };
+      if (db.programs.some((p) => String(p.name || '').toLowerCase() === name.toLowerCase() && p.departmentId === departmentId)) {
+        throw { status: 409, message: `${name} already exists in this college.` };
       }
+      const codeTaken = (c) => db.programs.some((p) => String(p.code || '').toLowerCase() === c.toLowerCase() && p.departmentId === departmentId);
+      let code = String(body.code || '').trim();
+      if (code && codeTaken(code)) throw { status: 409, message: `A program with code ${code} already exists in this department.` };
+      if (!code) code = deriveCode(name, codeTaken);
       const program = {
         id: store.nextId('prog'),
         departmentId,
@@ -1444,7 +1482,7 @@ const routes = {
         createdAt: store.nowIso()
       };
       db.programs.push(program);
-      pushAudit(db, { actor: ctx.user.id, action: 'program-create', portfolioId: null, detail: `Created program ${code} — ${name}` });
+      pushAudit(db, { actor: ctx.user.id, action: 'program-create', portfolioId: null, detail: `Created program ${name}` });
       return { status: 201, data: program };
     }
   },
@@ -1456,8 +1494,8 @@ const routes = {
       const program = (db.programs || []).find((p) => p.id === params.id);
       if (!program) throw { status: 404, message: 'Program not found.' };
       if (body.departmentId !== undefined) program.departmentId = String(body.departmentId).trim();
-      if (body.code !== undefined) program.code = String(body.code).trim();
-      if (body.name !== undefined) program.name = String(body.name).trim();
+      if (body.code !== undefined && String(body.code).trim()) program.code = String(body.code).trim();
+      if (body.name !== undefined && String(body.name).trim()) program.name = String(body.name).trim();
       if (body.peoIntro !== undefined) program.peoIntro = String(body.peoIntro);
       if (body.peo !== undefined) program.peo = sanitizeStrList(body.peo);
       if (body.studentOutcomes !== undefined) {
@@ -1465,7 +1503,7 @@ const routes = {
           ? body.studentOutcomes.slice(0, 50).map((s) => ({ code: String((s && s.code) || '').trim(), description: String((s && s.description) || '').trim() })).filter((s) => s.code)
           : [];
       }
-      pushAudit(db, { actor: ctx.user.id, action: 'program-update', portfolioId: null, detail: `Updated program ${program.code}` });
+      pushAudit(db, { actor: ctx.user.id, action: 'program-update', portfolioId: null, detail: `Updated program ${program.name}` });
       return { status: 200, data: program };
     }
   },
@@ -1481,7 +1519,7 @@ const routes = {
       program.curriculum = sanitizeCurriculum(body.curriculum);
       program.curriculumUpdatedAt = store.nowIso();
       program.curriculumUpdatedBy = ctx.user.name;
-      pushAudit(db, { actor: ctx.user.id, action: 'curriculum-update', portfolioId: null, detail: `Updated the ${program.code} plan of study (${program.curriculum.length} courses)` });
+      pushAudit(db, { actor: ctx.user.id, action: 'curriculum-update', portfolioId: null, detail: `Updated the ${program.name} plan of study (${program.curriculum.length} courses)` });
       return { status: 200, data: program };
     }
   },
@@ -1540,7 +1578,7 @@ const routes = {
         throw { status: 409, message: 'This program still has course templates under it. Remove those first.' };
       }
       db.programs = db.programs.filter((p) => p.id !== program.id);
-      pushAudit(db, { actor: ctx.user.id, action: 'program-delete', portfolioId: null, detail: `Deleted program ${program.code}` });
+      pushAudit(db, { actor: ctx.user.id, action: 'program-delete', portfolioId: null, detail: `Deleted program ${program.name}` });
       return { status: 200, data: { ok: true } };
     }
   },
@@ -1561,16 +1599,17 @@ const routes = {
     auth: true,
     roles: ['it'],
     handler: (db, ctx, query, body) => {
-      const code = String(body.code || '').trim();
       const name = String(body.name || '').trim();
-      if (!code || !name) throw { status: 400, message: 'Template code and name are required.' };
+      if (!name) throw { status: 400, message: 'Template name is required.' };
       if (!Array.isArray(body.sections) || !body.sections.length) {
         throw { status: 400, message: 'A template needs at least one section.' };
       }
       if (!db.obtlpTemplates) db.obtlpTemplates = [];
-      if (db.obtlpTemplates.some((t) => t.code.toLowerCase() === code.toLowerCase())) {
-        throw { status: 409, message: `A template with code ${code} already exists.` };
-      }
+      const codeTaken = (c) => db.obtlpTemplates.some((t) => String(t.code || '').toLowerCase() === c.toLowerCase());
+      let code = String(body.code || '').trim();
+      if (code && codeTaken(code)) throw { status: 409, message: `A template with code ${code} already exists.` };
+      if (!code) code = deriveCode(`${name} V${String(body.version || '1')}`, codeTaken);
+      assertDeptProgramLink(db, body.departmentId, body.programId);
       const template = {
         id: store.nextId('tpl'),
         code,
@@ -1598,7 +1637,10 @@ const routes = {
     handler: (db, ctx, query, body, params) => {
       const tpl = (db.obtlpTemplates || []).find((t) => t.id === params.id);
       if (!tpl) throw { status: 404, message: 'OBTLP template not found.' };
-      if (body.name !== undefined) tpl.name = String(body.name).trim();
+      if (body.departmentId !== undefined || body.programId !== undefined) {
+        assertDeptProgramLink(db, body.departmentId !== undefined ? body.departmentId : tpl.departmentId, body.programId !== undefined ? body.programId : tpl.programId);
+      }
+      if (body.name !== undefined && String(body.name).trim()) tpl.name = String(body.name).trim();
       if (body.departmentId !== undefined) tpl.departmentId = String(body.departmentId);
       if (body.programId !== undefined) tpl.programId = String(body.programId);
       if (body.version !== undefined) tpl.version = String(body.version);
@@ -1731,7 +1773,9 @@ const routes = {
         // without an OBTLP template still works exactly as before).
         departmentId: String(body.departmentId || ''),
         programId: String(body.programId || ''),
-        obtlpTemplateId: String(body.obtlpTemplateId || ''),
+        obtlpTemplateId: body.obtlpTemplateId !== undefined
+          ? String(body.obtlpTemplateId || '')
+          : resolveObtlpTemplateId(db, String(body.departmentId || ''), String(body.programId || ''), sanitizeCategory(body.courseCategory)),
         courseCategory: sanitizeCategory(body.courseCategory),
         prerequisite: String(body.prerequisite || ''),
         soMap: sanitizeSoMap(body.soMap),
@@ -1774,8 +1818,14 @@ const routes = {
       }
       if (body.departmentId !== undefined) tpl.departmentId = String(body.departmentId || '');
       if (body.programId !== undefined) tpl.programId = String(body.programId || '');
-      if (body.obtlpTemplateId !== undefined) tpl.obtlpTemplateId = String(body.obtlpTemplateId || '');
       if (body.courseCategory !== undefined) tpl.courseCategory = sanitizeCategory(body.courseCategory);
+      if (body.obtlpTemplateId !== undefined) {
+        tpl.obtlpTemplateId = String(body.obtlpTemplateId || '');
+      } else if (body.departmentId !== undefined || body.programId !== undefined || body.courseCategory !== undefined) {
+        // College / program / course type changed: follow the matching
+        // OBTLP template; keep the current one when nothing fits.
+        tpl.obtlpTemplateId = resolveObtlpTemplateId(db, tpl.departmentId, tpl.programId, tpl.courseCategory) || tpl.obtlpTemplateId || '';
+      }
       if (body.prerequisite !== undefined) tpl.prerequisite = String(body.prerequisite || '');
       if (body.soMap !== undefined) tpl.soMap = sanitizeSoMap(body.soMap);
       if (body.teachingPlan !== undefined) tpl.teachingPlan = sanitizeTeachingPlan(body.teachingPlan);
@@ -2404,7 +2454,7 @@ const routes = {
         message: `OBTLPs for ${term} are due on ${fmtDue(d)}.${d.note ? ` ${d.note}` : ''}`,
         portfolioId: null
       }));
-      pushAudit(db, { actor: ctx.user.id, action: 'deadline', portfolioId: null, detail: `Set the OBTLP deadline for ${term}${dept ? ` (${dept.code})` : ' (all colleges)'} to ${dueDate}` });
+      pushAudit(db, { actor: ctx.user.id, action: 'deadline', portfolioId: null, detail: `Set the OBTLP deadline for ${term}${dept ? ` (${dept.name})` : ' (all colleges)'} to ${dueDate}` });
       return { status: isNew ? 201 : 200, data: Object.assign({}, d, { reminded: undefined }) };
     }
   },
@@ -2456,7 +2506,7 @@ const routes = {
       const deadline = deadlineFor(db, academicYear, semester, deptFilter);
       const termPortfolios = inScope.filter((p) => sameTerm(p, academicYear, semester));
       const userById = new Map((db.users || []).map((u) => [u.id, u]));
-      const deptOf = (id) => { const d = findDepartment(db, id); return d ? d.code : ''; };
+      const deptOf = (id) => { const d = findDepartment(db, id); return d ? d.name : ''; };
 
       const facultyUsers = (db.users || []).filter((u) => u.role === 'faculty' && (!deptFilter || u.departmentId === deptFilter));
       const now = Date.now();
@@ -2498,8 +2548,8 @@ const routes = {
       const byDepartment = (own ? (db.departments || []).filter((d) => d.id === own) : (db.departments || []))
         .filter((d) => !deptFilter || d.id === deptFilter)
         .map((d) => {
-          const fac = faculty.filter((f) => f.department === d.code);
-          const obs = obtlps.filter((o) => o.department === d.code);
+          const fac = faculty.filter((f) => f.department === d.name);
+          const obs = obtlps.filter((o) => o.department === d.name);
           return {
             code: d.code, name: d.name, faculty: fac.length,
             submittedFaculty: fac.filter((f) => f.state === 'Submitted').length,

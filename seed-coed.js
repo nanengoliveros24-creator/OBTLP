@@ -102,7 +102,7 @@ function applyCoedTemplates(db, data, store) {
   let tpl = db.obtlpTemplates.find((t) => t.code === TEMPLATE_CODE);
   if (!tpl) {
     tpl = {
-      id: store.nextId('tpl'), code: TEMPLATE_CODE, name: 'COED Course Outline (College of Education)',
+      id: store.nextId('tpl'), code: TEMPLATE_CODE, name: 'College of Education – Course Outline',
       departmentId: dept.id, programId: '', version: '1',
       layout: 'course-outline', docTitle: 'COURSE OUTLINE',
       secondaryLogo: 'assets/coed-logo.png',

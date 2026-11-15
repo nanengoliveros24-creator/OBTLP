@@ -136,7 +136,7 @@
         : `${plan.length} courses${editable ? '' : ' · view only'}`;
       document.getElementById('a-year').innerHTML = Array.from({ length: Math.min(6, maxYear() + 1) }, (_, i) => `<option value="${i + 1}">${ORD[i + 1]} Year</option>`).join('');
       if (!plan.length) {
-        body.innerHTML = `<div class="card card-pad empty-state"><p>No plan of study for ${esc(program ? program.code : 'this program')} yet.</p>${editable ? '<p class="section-sub">Add courses above, or use "Add this program\'s courses" to start from the course templates and then set each one\'s year and semester.</p>' : ''}</div>`;
+        body.innerHTML = `<div class="card card-pad empty-state"><p>No plan of study for ${esc(program ? program.name : 'this program')} yet.</p>${editable ? '<p class="section-sub">Add courses above, or use "Add this program\'s courses" to start from the course templates and then set each one\'s year and semester.</p>' : ''}</div>`;
         return;
       }
       let html = '';
@@ -233,7 +233,7 @@
         Object.assign(program, saved);
         plan = JSON.parse(JSON.stringify(saved.curriculum || []));
         setDirty(false); renderPlan();
-        ui().notify('Plan of Study Saved', `${saved.code}: ${plan.length} courses.`);
+        ui().notify('Plan of Study Saved', `${saved.name}: ${plan.length} courses.`);
       } catch (err) { ui().notifyError(err); }
     });
     window.addEventListener('beforeunload', (e) => { if (dirty) { e.preventDefault(); e.returnValue = ''; } });
@@ -260,7 +260,7 @@
           <td class="t-muted">${esc(r.faculty || '—')}</td>
           <td class="right">${r.portfolioId ? `<a class="icon-btn" title="View OBTLP" href="portfolio-preview.html?id=${encodeURIComponent(r.portfolioId)}"><i data-lucide="eye" class="svg-icon"></i></a>` : ''}</td>
         </tr>`).join('')
-        : `<tr><td colspan="6" class="t-muted" style="padding:1.5rem;">No courses in the ${esc(program.code)} plan of study for ${esc(sem)} yet.</td></tr>`;
+        : `<tr><td colspan="6" class="t-muted" style="padding:1.5rem;">No courses in the ${esc(program.name)} plan of study for ${esc(sem)} yet.</td></tr>`;
       if (window.lucide) lucide.createIcons();
     }
     document.getElementById('cov-form').addEventListener('submit', (e) => { e.preventDefault(); loadCoverage(); });
@@ -290,8 +290,8 @@
         courseTemplates = cts || [];
         const own = ['chair', 'admin'].includes(role) && me.departmentId;
         programs = (progs || []).filter((p) => !own || p.departmentId === me.departmentId).sort((a, b) => a.code.localeCompare(b.code));
-        const deptCode = (id) => ((depts || []).find((d) => d.id === id) || {}).code || '';
-        document.getElementById('c-program').innerHTML = programs.map((p) => `<option value="${esc(p.id)}">${esc(deptCode(p.departmentId))} · ${esc(p.code)} — ${esc(p.name)}</option>`).join('');
+        const deptName = (id) => ((depts || []).find((d) => d.id === id) || {}).name || '';
+        document.getElementById('c-program').innerHTML = programs.slice().sort((a, b) => (deptName(a.departmentId) + a.name).localeCompare(deptName(b.departmentId) + b.name)).map((p) => `<option value="${esc(p.id)}">${esc(p.name)} (${esc(deptName(p.departmentId))})</option>`).join('');
         const term = (state.deadlines || []).slice().sort((a, b) => String(b.dueDate).localeCompare(String(a.dueDate)))[0];
         document.getElementById('v-ay').value = term ? term.academicYear : '';
         if (term) document.getElementById('v-sem').value = term.semester;
