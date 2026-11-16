@@ -2396,7 +2396,10 @@ const routes = {
       u.passwordHash = auth.hashPassword(String(body.newPassword));
       delete u.passwordWeak;
       forgetTrustedDevices(u);
-      db.sessions = (db.sessions || []).filter((s) => s.userId !== u.id);
+      // Sign the account out everywhere, except the session making this
+      // change when IT resets its own password (it would otherwise be
+      // signed out mid-action).
+      db.sessions = (db.sessions || []).filter((s) => s.userId !== u.id || s.token === ctx.token);
       pushAudit(db, { actor: ctx.user.id, action: 'password-change', portfolioId: null, detail: `Changed password for ${u.username}` });
       return {
         status: 200,

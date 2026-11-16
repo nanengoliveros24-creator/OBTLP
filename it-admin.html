@@ -729,7 +729,7 @@
               : u.role === 'vpaa' ? '<span class="t-muted">All colleges</span>' : '<span class="t-muted">—</span>'}</td>
             <td>
               <div class="row-actions">
-                <button class="icon-btn" title="${locked ? 'Only the owner can change this password (from Profile)' : 'Reset Password'}" data-reset="${u.id}" data-name="${esc(u.name)}" ${locked ? 'disabled' : ''}><i data-lucide="key-round" class="svg-icon"></i></button>
+                <button class="icon-btn" title="${isMe ? 'Change your own password from Profile' : locked ? 'Only the owner can change this password (from Profile)' : 'Reset Password'}" data-reset="${u.id}" data-name="${esc(u.name)}" ${(locked || isMe) ? 'disabled' : ''}><i data-lucide="key-round" class="svg-icon"></i></button>
                 <button class="icon-btn" title="${deleteTitle}" data-delete="${u.id}" ${(isMe || locked || lastIt) ? 'disabled' : ''}><i data-lucide="trash-2" class="svg-icon"></i></button>
               </div>
             </td>
