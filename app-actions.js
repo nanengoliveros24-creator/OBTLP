@@ -18,12 +18,12 @@
     return container;
   }
 
-  function notify(title, message) {
+  function notify(title, message, kind) {
     if (!document.body) return;
 
     const container = getToastContainer();
     const toast = document.createElement('div');
-    toast.className = 'toast';
+    toast.className = kind === 'error' ? 'toast toast-error' : 'toast';
     toast.innerHTML = `
       <div class="toast-title"></div>
       <div class="toast-msg"></div>
@@ -41,7 +41,7 @@
   }
 
   function notifyError(err) {
-    notify('Something went wrong', err && err.message ? err.message : 'Please try again.');
+    notify('Something went wrong', err && err.message ? err.message : 'Please try again.', 'error');
   }
 
   // Builds "Portfolio_<CourseCode>_<AcademicYear>.pdf", e.g.

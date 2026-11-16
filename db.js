@@ -35,6 +35,16 @@
     }
   }
 
+  // One sign-in per browser: every tab shares the stored session. If
+  // another tab signs in as someone else (or signs out), reload this tab so
+  // it never acts as the new account while still showing the old one.
+  const loadedAs = (getSession() || {}).userId || null;
+  window.addEventListener('storage', (e) => {
+    if (e.key !== SESSION_KEY && e.key !== null) return;
+    const now = (getSession() || {}).userId || null;
+    if (now !== loadedAs) window.location.reload();
+  });
+
   function clearSession() {
     try {
       localStorage.removeItem(SESSION_KEY);

@@ -632,6 +632,9 @@ table.dpt-table tbody tr:hover { background: transparent; }
   color: var(--success-foreground);
   font-size: 0.65rem;
 }
+.toast.toast-error { border-color: color-mix(in oklch, var(--destructive) 35%, transparent); border-left-color: var(--destructive); }
+.toast.toast-error .toast-title { color: var(--destructive); }
+.toast.toast-error .toast-title::before { content: "!"; background: var(--destructive); color: var(--destructive-foreground); }
 .toast-msg { font-size: 0.8125rem; color: var(--muted-foreground); line-height: 1.45; }
 .toast.toast-out { animation: toast-out .2s ease-in forwards; }
 @keyframes toast-in {
