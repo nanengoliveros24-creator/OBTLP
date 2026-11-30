@@ -209,7 +209,7 @@
       if (!session) { window.location.href = 'index.html'; return; }
 
       const R = window.OBTLP_ROLES;
-      if (R.isReviewer(session.role)) {
+      if (R.isStaff(session.role)) {
         const nav = document.querySelector('.sidebar .nav');
         nav.insertAdjacentHTML('afterbegin', '<a href="admin.html" class="nav-link"><i data-lucide="clipboard-list" class="svg-icon"></i> Review Queue</a>');
       }
@@ -271,7 +271,7 @@
           document.getElementById('submit-btn').style.display = 'none';
           document.getElementById('page-title').textContent = 'OBTLP Preview';
           document.getElementById('page-subtitle').textContent = `${p.courseCode || 'OBTLP'} · submitted by ${ownerName}`;
-          if (R.isReviewer(session.role)) {
+          if (R.isStaff(session.role)) {
             const back = document.getElementById('back-link');
             const tab = { 'Revision Required': 'Revision', Approved: 'Approved' }[p.status] || 'Pending';
             back.href = `admin.html?tab=${tab}`;

@@ -52,7 +52,7 @@
           <span class="dept-chip" id="dept-chip" style="display:none;"></span>
         </header>
         <div class="dept-notice" id="dept-notice" style="display:none;">
-          You are not assigned to a department yet, so OBTLPs from <b>every</b> department are shown. Ask the IT Administrator to assign your department in User Accounts.
+          You are not assigned to a department yet, so OBTLPs from <b>every</b> department are shown. Ask the VPAA (or your Dean) to assign your college in User Accounts.
         </div>
 
         <section class="stats-grid stats-grid-5">
@@ -82,7 +82,7 @@
           </section>
 
           <aside class="card card-pad col-flex">
-            <h3 class="card-title" style="margin-bottom:0.25rem;">Active Review</h3>
+            <h3 class="card-title" style="margin-bottom:0.25rem;" id="active-title">Active Review</h3>
             <p class="section-sub" style="margin-bottom:1rem;" id="active-review-label">Select a submission to review</p>
 
             <div style="display:flex;gap:0.5rem;flex-wrap:wrap;margin-bottom:1rem;">
@@ -185,13 +185,21 @@
     const session = api.getSession();
     if (!session) {
       window.location.href = 'index.html';
-    } else if (!R.isReviewer(session.role)) {
+    } else if (!R.isStaff(session.role)) {
       window.location.href = R.home(session.role);
     }
     const myRole = session ? session.role : '';
     let chain = ['chair', 'admin'];
     let allItems = [];
-    let activeFilter = 'Pending';
+    // Review and approval are separate steps (adviser's notes): the
+    // Department Chair REVIEWS, the Dean APPROVES, the VPAA gets a copy of
+    // every approved OBTLP. Each role sees this page worded for its own step.
+    const VIEW = {
+      chair: { title: 'OBTLP Review', mine: 'For My Review', other: 'With the Dean', help: 'Check each submitted OBTLP. Return it to the faculty member with comments, or mark it as reviewed so it goes to the Dean for approval.', start: 'Pending' },
+      admin: { title: 'OBTLP Approval', mine: 'For My Approval', other: 'Under Review (Dept. Chair)', help: 'The Department Chair reviews first; you approve. Follow every OBTLP of your college under Review Status.', start: 'Pending' },
+      vpaa: { title: 'Approved OBTLPs & Review Status', mine: 'For My Approval', other: 'In Review / Approval', help: 'You get a copy of every OBTLP the Dean approves, and can follow where the rest are in all colleges.', start: 'Approved' },
+    }[myRole] || { title: 'OBTLP Review', mine: 'For My Approval', other: 'In Approval', help: '', start: 'Pending' };
+    let activeFilter = VIEW.start;
     let selectedId = null;
     let selectedPortfolio = null;
     let latestUsers = [];
@@ -230,16 +238,16 @@
       if (p.status === 'Approved') return 'Approved';
       return null; // Drafts stay private to the faculty member
     }
-    const TAB_TITLE = { Pending: 'For My Approval', Progress: 'In Approval', Revision: 'Sent Back for Revision', Approved: 'Approved', All: 'All Submissions' };
+    const TAB_TITLE = { Pending: VIEW.mine || 'For My Approval', Progress: VIEW.other, Revision: 'Sent Back for Revision', Approved: myRole === 'vpaa' ? 'Approved OBTLPs (your copies)' : 'Approved', All: 'Review Status — all submissions' };
     const TAB_HELP = {
-      Pending: 'OBTLPs waiting for your decision at your level.',
-      Progress: 'OBTLPs being reviewed at another level (Department Chair, Dean or VPAA). View only — you can follow where each one is.',
+      Pending: myRole === 'chair' ? 'OBTLPs waiting for your review.' : 'OBTLPs waiting for your approval.',
+      Progress: 'OBTLPs at another step (Department Chair review, Dean approval or VPAA). View only — you can follow where each one is.',
       Revision: 'OBTLPs returned to the faculty member for changes. They come back to the Department Chair when resubmitted.',
       Approved: 'OBTLPs that received final approval.',
-      All: 'Every submitted OBTLP, whatever its status.'
+      All: 'Every submitted OBTLP and where it is now: under review by the Department Chair, waiting for the Dean\'s approval, returned for revision, or approved.'
     };
     const BADGE = {
-      Pending: ['badge-pending', 'Waiting for You'],
+      Pending: ['badge-pending', myRole === 'chair' ? 'For Your Review' : 'For Your Approval'],
       Progress: ['badge-review', 'In Approval'],
       Revision: ['badge-revision', 'For Revision'],
       Approved: ['badge-approved', 'Approved']
@@ -283,10 +291,23 @@
       } else if (state.myProgram && dept) {
         chip.textContent = `${state.myProgram.name} (${dept.name})`;
       }
-      document.getElementById('queue-subtitle').textContent =
-        `${['Teacher'].concat(chain.map(R.label)).join(' → ')}. You are the ${roleName}: act on what is waiting for you, and follow the rest.`;
+      const steps = ['Teacher writes', 'Department Chair reviews', 'Dean approves'].concat(chain.includes('vpaa') ? ['VPAA gives final approval'] : ['VPAA gets a copy']);
+      document.getElementById('queue-title').textContent = VIEW.title;
+      document.getElementById('queue-subtitle').textContent = `${steps.join(' → ')}. ${VIEW.help}`;
+      const canAct = chain.includes(myRole);
+      document.querySelectorAll('[data-filter="Pending"], [data-jump="Pending"]').forEach((el) => { el.style.display = canAct ? '' : 'none'; });
+      document.querySelector('[data-jump="Pending"] .stat-label').textContent = VIEW.mine || 'For My Approval';
+      document.querySelector('[data-filter="Pending"]').firstChild.textContent = `${VIEW.mine || 'For My Approval'} `;
+      document.querySelector('[data-jump="Progress"] .stat-label').textContent = VIEW.other;
+      document.querySelector('[data-filter="Progress"]').firstChild.textContent = `${VIEW.other} `;
+      document.querySelector('[data-filter="All"]').firstChild.textContent = 'Review Status ';
+      if (!canAct && activeFilter === 'Pending') setFilter(myRole === 'vpaa' ? 'Approved' : 'All');
+      document.getElementById('active-title').textContent = canAct ? (myRole === 'chair' ? 'Active Review' : 'Active Approval') : 'OBTLP Details';
+      if (!selectedId) document.getElementById('review-actions').style.display = canAct ? '' : 'none';
       const next = nextAfterMe();
-      document.getElementById('btn-approve-label').textContent = next ? `Approve → ${R.label(next)}` : 'Final Approve';
+      document.getElementById('btn-approve-label').textContent = myRole === 'chair'
+        ? `Mark as Reviewed → ${R.label(next || 'admin')}`
+        : next ? `Approve → ${R.label(next)}` : 'Approve';
       // Archived OBTLPs live on the Archive page.
       allItems = latestPortfolios.filter((p) => !p.archived)
         .map((p) => ({ p, bucket: bucketOf(p) }))
@@ -324,7 +345,7 @@
       const items = allItems.filter((it) => inTab(it, activeFilter));
       if (!items.length) {
         const empty = {
-          Pending: 'Nothing is waiting for your approval right now.',
+          Pending: myRole === 'chair' ? 'Nothing is waiting for your review right now.' : 'Nothing is waiting for your approval right now.',
           Progress: 'Nothing is being reviewed at another level.',
           Revision: 'Nothing has been sent back for revision.',
           Approved: 'No OBTLP has received final approval yet.',
@@ -335,7 +356,8 @@
       }
       list.innerHTML = items.map(({ p, bucket }) => {
         const [badgeClass, defaultText] = BADGE[bucket];
-        const badgeText = bucket === 'Progress' ? R.statusText(p).replace('Pending – ', 'At ') : (bucket === 'Pending' && p.resubmitted ? 'Resubmitted' : defaultText);
+        const STAGE_BADGE = { chair: 'Under Review · Dept. Chair', admin: 'For Approval · Dean', vpaa: 'For Approval · VPAA' };
+        const badgeText = bucket === 'Progress' ? (STAGE_BADGE[R.stageOf(p)] || 'In Approval') : (bucket === 'Pending' && p.resubmitted ? 'Resubmitted' : defaultText);
         const name = nameOf(p.facultyId);
         const lateTag = p.late ? ' · <span class="t-destructive">late</span>' : '';
         const sub = bucket === 'Approved'
@@ -348,7 +370,7 @@
             <div class="avatar-sec">${esc(initialsOf(name))}</div>
             <div style="flex:1;min-width:0;"><p class="cell-strong">${esc(p.courseCode)} — ${esc(p.courseTitle)}</p><p class="cell-sub">${esc(name)} · ${sub}${lateTag}</p></div>
             <span class="badge ${badgeClass}">${badgeText}</span>
-            <button class="btn btn-outline btn-sm" data-id="${esc(p.id)}">${bucket === 'Pending' ? 'Review' : 'View'}</button>
+            <button class="btn btn-outline btn-sm" data-id="${esc(p.id)}">${bucket === 'Pending' ? (myRole === 'chair' ? 'Review' : 'Approve') : 'View'}</button>
           </li>`;
       }).join('');
       list.querySelectorAll('button[data-id]').forEach((btn) => {
@@ -511,9 +533,9 @@
       const comment = document.getElementById('review-comments').value.trim();
       try {
         const updated = await api.approve(selectedId, comment);
-        ui().notify('Approved', updated.status === 'Approved'
-          ? 'Final approval given. The faculty member was notified.'
-          : `Approved and forwarded to the ${R.label(updated.reviewStage)}. The faculty member was notified.`);
+        ui().notify(myRole === 'chair' ? 'Reviewed' : 'Approved', updated.status === 'Approved'
+          ? 'Approved. The faculty member was notified, and the VPAA got a copy.'
+          : `${myRole === 'chair' ? 'Marked as reviewed and endorsed' : 'Approved and forwarded'} to the ${R.label(updated.reviewStage)}. The faculty member was notified.`);
         resetSelection();
         loadAll();
       } catch (err) {
@@ -591,7 +613,8 @@
       document.getElementById('review-comments').value = '';
       document.getElementById('btn-approve').disabled = true;
       document.getElementById('btn-request-revision').disabled = true;
-      document.getElementById('review-actions').style.display = '';
+      // The VPAA (copies only, unless the VPAA step is on) has nothing to act on.
+      document.getElementById('review-actions').style.display = chain.includes(myRole) ? '' : 'none';
       document.getElementById('review-history').style.display = 'none';
       document.getElementById('approval-trail').style.display = 'none';
       document.getElementById('feedback-summary').style.display = 'none';
@@ -605,7 +628,7 @@
 
     const startParams = new URLSearchParams(window.location.search);
     const startTab = startParams.get('tab');
-    if (startTab && TAB_TITLE[startTab]) setFilter(startTab);
+    setFilter(startTab && TAB_TITLE[startTab] ? startTab : activeFilter);
     if (startParams.get('view') === 'faculty') showTab('faculty');
     loadAll();
   </script>

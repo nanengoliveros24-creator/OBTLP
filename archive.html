@@ -114,7 +114,7 @@
     if (!session) window.location.href = 'index.html';
     const role = session ? session.role : '';
     const isFaculty = role === 'faculty';
-    const canArchiveTerm = ['admin', 'vpaa', 'it'].includes(role);
+    const canArchiveTerm = ['admin', 'vpaa'].includes(role);
 
     let portfolios = [];
     let users = [];
@@ -126,7 +126,7 @@
     const nameOf = (id) => (users.find((u) => u.id === id) || {}).name || 'Faculty Member';
     const termOf = (p) => `${p.semester || ''} · ${p.academicYear || '—'}`;
     const mine = (p) => p.facultyId === session.userId;
-    const canRestore = (p) => mine(p) || ['admin', 'vpaa', 'it'].includes(role);
+    const canRestore = (p) => mine(p) || ['admin', 'vpaa'].includes(role);
 
     function render() {
       const term = document.getElementById('arc-term').value;

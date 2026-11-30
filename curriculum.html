@@ -117,7 +117,7 @@
     function esc(v) { return String(v == null ? '' : v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
     function canEdit() {
       if (!program) return false;
-      if (role === 'it') return true;
+      if (role === 'vpaa') return true;
       if (role === 'admin') return !me.departmentId || me.departmentId === program.departmentId;
       if (role === 'chair') return (!me.departmentId || me.departmentId === program.departmentId) && (!me.programId || me.programId === program.id);
       return false;
@@ -296,7 +296,7 @@
         document.getElementById('v-ay').value = term ? term.academicYear : '';
         if (term) document.getElementById('v-sem').value = term.semester;
         const first = (role === 'chair' && me.programId && programs.find((p) => p.id === me.programId)) || programs[0];
-        if (!first) { document.getElementById('plan-body').innerHTML = '<p class="t-muted">No programs yet. The IT Administrator adds programs under Departments &amp; OBTLP Templates.</p>'; return; }
+        if (!first) { document.getElementById('plan-body').innerHTML = '<p class="t-muted">No programs yet. The Dean adds programs under Programs &amp; Templates.</p>'; return; }
         document.getElementById('c-program').value = first.id;
         selectProgram(first.id);
       } catch (err) { ui().notifyError(err); }

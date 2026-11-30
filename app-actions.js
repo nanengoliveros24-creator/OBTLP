@@ -631,18 +631,47 @@
       { section: 'Account', href: 'profile.html', icon: 'user-cog', label: 'Profile' },
       { action: 'notifications', icon: 'bell', label: 'Notifications' }
     ],
-    reviewer: [
-      { section: 'Review', href: 'admin.html', icon: 'clipboard-list', label: 'Review Queue' },
+    // Department Chair: REVIEWS OBTLPs and keeps the college's templates.
+    chair: [
+      { section: 'Review', href: 'admin.html?tab=Pending', icon: 'clipboard-list', label: 'For My Review' },
+      { href: 'admin.html?tab=All', icon: 'list-checks', label: 'Review Status' },
       { href: 'admin.html?view=faculty', icon: 'users', label: 'Faculty' },
+      { section: 'Templates', href: 'it-admin.html?tab=templates', icon: 'book-open', label: 'Course Templates' },
+      { href: 'it-admin.html?tab=obtlp-templates', icon: 'layout-template', label: 'OBTLP Templates' },
       { section: 'Monitoring', href: 'reports.html', icon: 'bar-chart-3', label: 'Reports' },
       { href: 'curriculum.html', icon: 'library', label: 'Curriculum' },
       { href: 'archive.html', icon: 'archive', label: 'Archive' },
       { section: 'Account', href: 'profile.html', icon: 'user-cog', label: 'Profile' },
       { action: 'notifications', icon: 'bell', label: 'Notifications' }
     ],
-    it: [
-      { section: 'Administration', href: 'it-admin.html', icon: 'shield-check', label: 'System Overview' },
+    // Dean: APPROVES OBTLPs, follows the review status, sets deadlines and
+    // manages the college's accounts and programs.
+    admin: [
+      { section: 'Approval', href: 'admin.html?tab=Pending', icon: 'stamp', label: 'For My Approval' },
+      { href: 'admin.html?tab=All', icon: 'list-checks', label: 'Review Status' },
+      { href: 'admin.html?view=faculty', icon: 'users', label: 'Faculty' },
+      { section: 'College', href: 'reports.html#deadline-card', icon: 'calendar-clock', label: 'Deadlines' },
+      { href: 'it-admin.html?tab=users', icon: 'user-plus', label: 'User Accounts' },
+      { href: 'it-admin.html?tab=obtlp-templates', icon: 'layout-template', label: 'Programs & Templates' },
+      { href: 'it-admin.html?tab=templates', icon: 'book-open', label: 'Course Templates' },
       { section: 'Monitoring', href: 'reports.html', icon: 'bar-chart-3', label: 'Reports' },
+      { href: 'curriculum.html', icon: 'library', label: 'Curriculum' },
+      { href: 'archive.html', icon: 'archive', label: 'Archive' },
+      { section: 'Account', href: 'profile.html', icon: 'user-cog', label: 'Profile' },
+      { action: 'notifications', icon: 'bell', label: 'Notifications' }
+    ],
+    // VPAA: gets a copy of every approved OBTLP and runs the system
+    // university-wide (what the IT Administrator used to do).
+    vpaa: [
+      { section: 'OBTLPs', href: 'admin.html?tab=Approved', icon: 'file-check-2', label: 'Approved OBTLPs' },
+      { href: 'admin.html?tab=All', icon: 'list-checks', label: 'Review Status' },
+      { href: 'admin.html?view=faculty', icon: 'users', label: 'Faculty' },
+      { section: 'Administration', href: 'it-admin.html?tab=overview', icon: 'shield-check', label: 'System Overview' },
+      { href: 'it-admin.html?tab=users', icon: 'user-plus', label: 'User Accounts' },
+      { href: 'it-admin.html?tab=obtlp-templates', icon: 'layout-template', label: 'Colleges & Templates' },
+      { href: 'it-admin.html?tab=templates', icon: 'book-open', label: 'Course Templates' },
+      { href: 'it-admin.html?tab=settings', icon: 'settings', label: 'Settings' },
+      { section: 'Monitoring', href: 'reports.html', icon: 'bar-chart-3', label: 'Reports & Deadlines' },
       { href: 'curriculum.html', icon: 'library', label: 'Curriculum' },
       { href: 'archive.html', icon: 'archive', label: 'Archive' },
       { section: 'Account', href: 'profile.html', icon: 'user-cog', label: 'Profile' },
@@ -650,9 +679,7 @@
     ]
   };
   function navFor(role) {
-    if (role === 'faculty') return NAV.faculty;
-    if (role === 'it') return NAV.it;
-    return NAV.reviewer;
+    return NAV[role] || NAV.faculty;
   }
   function navItemHtml(it, active) {
     const cls = `nav-link${active ? ' active' : ''}`;
@@ -669,9 +696,8 @@
     if (!s || !nav) return;
     const here = (location.pathname.split('/').pop() || 'index.html');
     const items = navFor(s.role);
-    // Every page except the IT console (whose sidebar holds its own tabs)
-    // gets the same grouped menu for the signed-in role.
-    if (!nav.hasAttribute('data-auto-nav') && here !== 'it-admin.html') {
+    // Every page gets the same grouped menu for the signed-in role.
+    if (!nav.hasAttribute('data-auto-nav')) {
       nav.setAttribute('data-auto-nav', '');
       nav.dataset.rebuilt = '1';
     }

@@ -128,15 +128,10 @@
         { href: 'admin.html', icon: 'clipboard-list', label: 'Review Queue' },
         { href: 'profile.html', icon: 'user-cog', label: 'Profile', active: true },
         { action: 'notifications', icon: 'bell', label: 'Notifications' }
-      ],
-      it: [
-        { href: 'it-admin.html', icon: 'shield-check', label: 'System Overview' },
-        { href: 'profile.html', icon: 'user-cog', label: 'Profile', active: true },
-        { action: 'notifications', icon: 'bell', label: 'Notifications' }
       ]
     };
     const ROLE_LABEL = window.OBTLP_ROLES.LABEL;
-    const ROLE_HOME = { faculty: 'dashboard.html', chair: 'admin.html', admin: 'admin.html', vpaa: 'admin.html', it: 'it-admin.html' };
+    const ROLE_HOME = { faculty: 'dashboard.html', chair: 'admin.html', admin: 'admin.html', vpaa: 'admin.html' };
     NAV_BY_ROLE.chair = NAV_BY_ROLE.admin;
     NAV_BY_ROLE.vpaa = NAV_BY_ROLE.admin;
 
@@ -179,7 +174,7 @@
           sel.value = me.departmentId || '';
           if (session.role !== 'faculty') {
             sel.disabled = true;
-            document.getElementById('p-department-hint').textContent = 'Assigned by the IT Administrator. You review OBTLPs from this college only.';
+            document.getElementById('p-department-hint').textContent = 'Assigned by the VPAA or your Dean. You work on this college\'s OBTLPs only.';
           }
           document.getElementById('p-department-field').style.display = '';
         }

@@ -79,7 +79,7 @@ test('Teacher → Department Chair → Dean (final) by default', async () => {
 
   const st = await fac.get('/api/state');
   const titles = st.data.notifications.filter((n) => n.userId === me.id).map((n) => n.title);
-  assert.ok(titles.includes('Approved by the Department Chair'));
+  assert.ok(titles.includes('Reviewed by the Department Chair'));
   assert.ok(titles.includes('OBTLP Approved'));
   assert.deepEqual(st.data.approvalChain, ['chair', 'admin']);
 });

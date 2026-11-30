@@ -27,11 +27,11 @@ test('first-run setup creates the first account and returns a session token', as
     name: 'Root IT',
     username: 'root-it',
     password: 'ItPassword#1',
-    role: 'it'
+    role: 'vpaa'
   });
   assert.equal(res.status, 201);
   assert.ok(res.data.token);
-  assert.equal(res.data.user.role, 'it');
+  assert.equal(res.data.user.role, 'vpaa');
   assert.equal(res.data.user.passwordHash, undefined, 'password hash must never be sent to the client');
 });
 
@@ -40,7 +40,7 @@ test('setup is permanently locked after the first account exists', async () => {
     name: 'Second IT',
     username: 'second-it',
     password: 'ItPassword#2',
-    role: 'it'
+    role: 'vpaa'
   });
   assert.equal(res.status, 403);
 });

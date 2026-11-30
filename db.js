@@ -282,9 +282,16 @@
 
   // Shared role / status wording, so every page names things the same way.
   // 'admin' is the Dean (the key is kept for existing accounts).
-  const ROLE_LABEL = { faculty: 'Faculty', chair: 'Department Chair', admin: 'Dean', vpaa: 'VPAA', it: 'IT Administrator' };
-  const ROLE_HOME = { faculty: 'dashboard.html', chair: 'admin.html', admin: 'admin.html', vpaa: 'admin.html', it: 'it-admin.html' };
+  // There is no IT Administrator any more (adviser's notes, Nov 2026).
+  const ROLE_LABEL = { faculty: 'Faculty', chair: 'Department Chair', admin: 'Dean', vpaa: 'VPAA' };
+  const ROLE_HOME = { faculty: 'dashboard.html', chair: 'admin.html', admin: 'admin.html', vpaa: 'admin.html' };
   const STAGE_WAITING = { chair: 'Dept. Chair Review', admin: 'Dean Approval', vpaa: 'VPAA Approval' };
+  // Who can open the Administration page, and which parts of it.
+  const ADMIN_TABS = {
+    vpaa: ['overview', 'users', 'settings', 'templates', 'obtlp-templates'],
+    admin: ['users', 'templates', 'obtlp-templates'],
+    chair: ['templates', 'obtlp-templates']
+  };
   // Parts of the OBTLP a reviewer can leave feedback on.
   window.OBTLP_FEEDBACK_PARTS = {
     general: 'General', courseInfo: 'Course Information', outcomes: 'Learning Outcomes (CILO)', soMap: 'Student Outcomes Map',
@@ -296,6 +303,9 @@
     label: (role) => ROLE_LABEL[role] || role || '',
     home: (role) => ROLE_HOME[role] || 'index.html',
     isReviewer: (role) => ['chair', 'admin', 'vpaa'].includes(role),
+    // Staff = everyone but faculty.
+    isStaff: (role) => ['chair', 'admin', 'vpaa'].includes(role),
+    adminTabs: (role) => ADMIN_TABS[role] || [],
     // Where a pending OBTLP is in the approval chain.
     stageOf: (p) => (p && (p.status === 'Pending Review' || p.status === 'In Review')) ? (p.reviewStage || 'admin') : null,
     // "Pending – Dean Approval", or the plain status.

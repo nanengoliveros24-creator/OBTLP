@@ -27,11 +27,11 @@ async function signIn(username, password) {
   return { c, user: r.data.user };
 }
 
-test('the default IT Administrator exists and can sign in as IT', async () => {
+test('the default main account exists and signs in as VPAA (no IT role any more)', async () => {
   const c = makeClient(server.baseUrl);
   const r = await c.post('/api/login', { username: IT_EMAIL, password: IT_PASS, role: 'it' });
   assert.equal(r.status, 200);
-  assert.equal(r.data.user.role, 'it');
+  assert.equal(r.data.user.role, 'vpaa');
   assert.equal(r.data.user.isDefaultAdmin, true);
 });
 
@@ -80,9 +80,9 @@ test('deleting an account needs the typed username and the IT password', async (
   assert.ok(state.data.auditLogs.some((l) => l.action === 'user-delete' && /leaving@test.edu/.test(l.detail)));
 });
 
-test('the default IT Administrator is protected from other IT admins', async () => {
+test('the default main account is protected from other VPAA accounts', async () => {
   const { c: it, user: itUser } = await signIn(IT_EMAIL, IT_PASS);
-  const made = await it.post('/api/users', { name: 'Second IT', username: 'second.it@test.edu', role: 'it', password: 'Second#123' });
+  const made = await it.post('/api/users', { name: 'Second IT', username: 'second.it@test.edu', role: 'vpaa', password: 'Second#123' });
   assert.equal(made.status, 201);
   assert.equal((await it.post('/api/users', { name: 'X', username: 'not-an-email', role: 'faculty' })).status, 400);
 
@@ -111,7 +111,7 @@ test('seeding the default IT account is safe to repeat on every restart', () => 
   const db2 = { users: [{ id: 'u1', username: 'Boss@B.co', role: 'faculty', passwordHash: 'x' }] };
   applyDefaultItAdmin(db2, { DEFAULT_IT_EMAIL: 'boss@b.co', DEFAULT_IT_PASSWORD: 'Pw#12345' }, store);
   assert.equal(db2.users.length, 1);
-  assert.equal(db2.users[0].role, 'it');
+  assert.equal(db2.users[0].role, 'vpaa');
   assert.equal(db2.users[0].passwordHash, 'x');
 });
 

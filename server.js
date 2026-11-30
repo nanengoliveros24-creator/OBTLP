@@ -123,23 +123,89 @@ function pushNotification(db, { userId, role, departmentId, title, message, port
 const BLOCKS_RESUBMIT = ['Pending Review', 'In Review', 'Approved'];
 const EDITABLE_STATUSES = ['Draft', 'Revision Required'];
 
-// Roles (RBAC). Panel feedback (Oct 2026): the OBTLP is written by the
-// teacher and approved up the college hierarchy:
-//   faculty (Teacher, author) → chair (Department Chair) → admin (Dean)
-//   → vpaa (VPAA, only when Settings → "Require VPAA final approval" is on)
+// Roles (RBAC). Adviser's notes (Nov 2026): there is no IT Administrator
+// any more; its work is shared by the college's own people:
+//   faculty   (Teacher)            writes the OBTLP
+//   chair     (Department Chair)   REVIEWS it, and keeps the college's
+//                                  OBTLP and course templates
+//   admin     (Dean)               APPROVES it, sets deadlines, follows the
+//                                  review status, manages the college's
+//                                  programs, accounts and course templates
+//   vpaa      (VPAA)               gets a copy of every approved OBTLP and
+//                                  runs the system university-wide
+//                                  (colleges, settings, backup, all accounts)
 // 'admin' keeps its old key so existing accounts keep working; it is shown
-// as "Dean" everywhere.
-const ROLES = ['faculty', 'chair', 'admin', 'vpaa', 'it'];
+// as "Dean" everywhere. Old 'it' accounts become 'vpaa' (seed-admin.js).
+const ROLES = ['faculty', 'chair', 'admin', 'vpaa'];
 const REVIEWER_ROLES = ['chair', 'admin', 'vpaa'];
-const ROLE_LABEL = { faculty: 'Faculty', chair: 'Department Chair', admin: 'Dean', vpaa: 'VPAA', it: 'IT Administrator' };
+// Everyone who works on OBTLPs other than their own (read access to the
+// college's OBTLPs, reports, curriculum).
+const STAFF_ROLES = ['chair', 'admin', 'vpaa'];
+const ROLE_LABEL = { faculty: 'Faculty', chair: 'Department Chair', admin: 'Dean', vpaa: 'VPAA' };
 function isRole(role) {
   return ROLES.includes(String(role || '').toLowerCase());
 }
 function isReviewer(user) {
   return !!user && REVIEWER_ROLES.includes(user.role);
 }
+function isStaff(user) {
+  return !!user && STAFF_ROLES.includes(user.role);
+}
 // Roles that can be tied to one department (college).
 const DEPT_ROLES = ['faculty', 'chair', 'admin'];
+
+// Who may create or change which accounts: the VPAA any account; the Dean
+// the college's faculty and Department Chair.
+const ASSIGNABLE_ROLES = {
+  vpaa: ROLES,
+  admin: ['faculty', 'chair']
+};
+const ACCOUNT_MANAGERS = Object.keys(ASSIGNABLE_ROLES);
+function ownCollege(db, user) {
+  return user && user.departmentId && findDepartment(db, user.departmentId) ? user.departmentId : '';
+}
+function canManageAccount(db, actor, target) {
+  const roles = ASSIGNABLE_ROLES[actor.role] || [];
+  if (!roles.includes(target.role)) return false;
+  if (actor.role === 'vpaa') return true;
+  const own = ownCollege(db, actor);
+  return !!own && target.departmentId === own;
+}
+function assertCanManageAccount(db, actor, target) {
+  if (!canManageAccount(db, actor, target)) {
+    throw { status: 403, message: 'You can only manage the accounts of your own college that your role is allowed to handle.' };
+  }
+}
+function assertAssignableRole(actor, role) {
+  if (!(ASSIGNABLE_ROLES[actor.role] || []).includes(role)) {
+    const labels = (ASSIGNABLE_ROLES[actor.role] || []).map((r) => ROLE_LABEL[r]).join(', ');
+    throw { status: 403, message: `As ${ROLE_LABEL[actor.role]} you can only give these roles: ${labels}.` };
+  }
+}
+// Accounts a Dean creates always belong to the Dean's own college.
+function collegeForNewAccount(db, actor, requested) {
+  if (actor.role === 'vpaa') return String(requested || '');
+  const own = ownCollege(db, actor);
+  if (!own) throw { status: 403, message: 'Your account is not assigned to a college yet. Ask the VPAA to assign one.' };
+  return own;
+}
+
+// Colleges, programs and templates: the VPAA anywhere; the others only in
+// their own college. University-wide templates (no college, e.g. General
+// Education) are the VPAA's.
+function assertCollegeScope(db, user, departmentId, programId, what) {
+  if (user.role === 'vpaa') return;
+  let dep = String(departmentId || '');
+  if (!dep && programId) {
+    const prog = (db.programs || []).find((p) => p.id === String(programId));
+    dep = prog ? prog.departmentId : '';
+  }
+  const own = ownCollege(db, user);
+  if (!own) throw { status: 403, message: 'Your account is not assigned to a college yet. Ask the VPAA to assign one.' };
+  if (dep !== own) {
+    throw { status: 403, message: dep ? `You can only manage ${what} of your own college.` : `University-wide ${what} are managed by the VPAA.` };
+  }
+}
 
 // The approval steps, in order. Dean is the final approver unless the IT
 // Administrator turns on the VPAA step.
@@ -337,8 +403,7 @@ function startSession(db, user) {
 // a name to show who submitted a portfolio; faculty see no one else.
 function visibleUsers(db, me) {
   const users = db.users || [];
-  if (me.role === 'it') return users.map(stripPassword);
-  if (isReviewer(me)) {
+  if (isStaff(me)) {
     // Last sign-in lets the College Administrator see which faculty are
     // active. Older accounts (before lastLoginAt existed) fall back to the
     // newest "signed in" entry in the activity log.
@@ -374,16 +439,16 @@ function visibleUsers(db, me) {
   return [stripPassword(me)];
 }
 
-function countIt(db) {
-  return (db.users || []).filter((u) => u.role === 'it').length;
+function countVpaa(db) {
+  return (db.users || []).filter((u) => u.role === 'vpaa').length;
 }
 
-// The account created from DEFAULT_IT_EMAIL is the system's built-in IT
-// Administrator. Other IT Administrators can't delete it, demote it, or
-// reset its password — only its owner can change it (from Profile).
+// The account created from DEFAULT_IT_EMAIL is the system's built-in main
+// account (VPAA). No one else can delete it, demote it, or reset its
+// password — only its owner can change it (from Profile).
 function assertNotProtected(target, ctx, what) {
   if (target.isDefaultAdmin && target.id !== ctx.user.id) {
-    throw { status: 403, message: `The default IT Administrator account can't be ${what} by another user.` };
+    throw { status: 403, message: `The main (default) account can't be ${what} by another user.` };
   }
 }
 
@@ -431,7 +496,7 @@ function requireRole(ctx, roles) {
 function ownedPortfolio(db, id, ctx) {
   const p = (db.portfolios || []).find((x) => x.id === id);
   if (!p) throw { status: 404, message: 'OBTLP not found.' };
-  if (p.facultyId !== ctx.user.id && !isReviewer(ctx.user) && ctx.user.role !== 'it') {
+  if (p.facultyId !== ctx.user.id && !isStaff(ctx.user)) {
     throw { status: 403, message: 'You do not have access to this OBTLP.' };
   }
   // A College Administrator only handles their own department's portfolios;
@@ -923,7 +988,7 @@ function sanitizeCurriculum(list) {
 }
 
 function canEditCurriculum(db, user, program) {
-  if (user.role === 'it') return true;
+  if (user.role === 'vpaa') return true;
   if (user.role === 'admin') return !user.departmentId || user.departmentId === program.departmentId;
   if (user.role === 'chair') {
     return (!user.departmentId || user.departmentId === program.departmentId) && (!user.programId || user.programId === program.id);
@@ -958,7 +1023,7 @@ function lightPortfolio(db, p) {
 // Dean, VPAA or IT; or a faculty member for their own OBTLP.
 function canArchive(db, ctx, p) {
   if (p.facultyId === ctx.user.id) return true;
-  if (['admin', 'vpaa', 'it'].includes(ctx.user.role)) return inAdminScope(db, ctx.user, p);
+  if (['admin', 'vpaa'].includes(ctx.user.role)) return inAdminScope(db, ctx.user, p);
   return false;
 }
 
@@ -990,12 +1055,12 @@ const routes = {
       const name = String(body.name || '').trim();
       const username = String(body.username || '').trim();
       const password = String(body.password || '');
-      const role = String(body.role || 'it').toLowerCase();
+      const role = String(body.role || 'vpaa').toLowerCase();
       if (!name || !username || !password) {
         throw { status: 400, message: 'Name, username, and password are required.' };
       }
-      if (!['admin', 'it'].includes(role)) {
-        throw { status: 400, message: 'The first account must be an Administrator or IT Administrator.' };
+      if (!['admin', 'vpaa'].includes(role)) {
+        throw { status: 400, message: 'The first account must be a VPAA or Dean account.' };
       }
       assertStrongPassword(password);
       const user = {
@@ -1292,9 +1357,9 @@ const routes = {
   'GET /api/state': {
     auth: true,
     handler: (db, ctx) => {
-      const isStaff = isReviewer(ctx.user) || ctx.user.role === 'it';
+      const staff = isStaff(ctx.user);
       const scope = adminDepartmentId(db, ctx.user);
-      const portfolios = (isStaff
+      const portfolios = (staff
         ? (db.portfolios || []).filter((p) => inAdminScope(db, ctx.user, p))
         : (db.portfolios || []).filter((p) => p.facultyId === ctx.user.id)).map((p) => lightPortfolio(db, p));
       const notifications = (db.notifications || []).filter(
@@ -1308,10 +1373,10 @@ const routes = {
         data: {
           users: visibleUsers(db, ctx.user),
           portfolios,
-          allPortfolios: isStaff ? portfolios : [],
+          allPortfolios: staff ? portfolios : [],
           // The department this College Administrator is assigned to (null =
           // not assigned yet, so every department is shown).
-          myDepartment: isReviewer(ctx.user) ? (dept ? { id: dept.id, code: dept.code, name: dept.name } : null) : undefined,
+          myDepartment: isStaff(ctx.user) ? (dept ? { id: dept.id, code: dept.code, name: dept.name } : null) : undefined,
           myProgram: ctx.user.role === 'chair' && ctx.user.programId
             ? (((db.programs || []).find((x) => x.id === ctx.user.programId)) || null)
             : undefined,
@@ -1327,7 +1392,7 @@ const routes = {
           notifications,
           // Faculty get only their own activity (their sign-ins/edits and what
           // happened to their portfolios) for the dashboard timeline.
-          auditLogs: isStaff
+          auditLogs: staff
             ? (scopedIds
               ? (db.auditLogs || []).filter((l) => l.actor === ctx.user.id || (l.portfolioId && scopedIds.has(l.portfolioId))).slice(0, 50)
               : (db.auditLogs || []).slice(0, 50))
@@ -1395,7 +1460,7 @@ const routes = {
 
   'POST /api/departments': {
     auth: true,
-    roles: ['it'],
+    roles: ['vpaa'],
     handler: (db, ctx, query, body) => {
       const name = String(body.name || '').trim();
       if (!name) throw { status: 400, message: 'College / department name is required.' };
@@ -1416,10 +1481,11 @@ const routes = {
 
   'PUT /api/departments/:id': {
     auth: true,
-    roles: ['it'],
+    roles: ['vpaa', 'admin'],
     handler: (db, ctx, query, body, params) => {
       const dept = (db.departments || []).find((d) => d.id === params.id);
       if (!dept) throw { status: 404, message: 'Department not found.' };
+      assertCollegeScope(db, ctx.user, dept.id, '', 'the details');
       if (body.code !== undefined && String(body.code).trim()) dept.code = String(body.code).trim();
       if (body.name !== undefined && String(body.name).trim()) dept.name = String(body.name).trim();
       pushAudit(db, { actor: ctx.user.id, action: 'department-update', portfolioId: null, detail: `Updated department ${dept.name}` });
@@ -1429,7 +1495,7 @@ const routes = {
 
   'DELETE /api/departments/:id': {
     auth: true,
-    roles: ['it'],
+    roles: ['vpaa'],
     handler: (db, ctx, query, body, params) => {
       const dept = (db.departments || []).find((d) => d.id === params.id);
       if (!dept) throw { status: 404, message: 'Department not found.' };
@@ -1455,9 +1521,9 @@ const routes = {
 
   'POST /api/programs': {
     auth: true,
-    roles: ['it'],
+    roles: ['vpaa', 'admin'],
     handler: (db, ctx, query, body) => {
-      const departmentId = String(body.departmentId || '').trim();
+      const departmentId = ctx.user.role === 'vpaa' ? String(body.departmentId || '').trim() : collegeForNewAccount(db, ctx.user);
       const name = String(body.name || '').trim();
       if (!departmentId || !name) throw { status: 400, message: 'College / department and program name are required.' };
       if (!(db.departments || []).some((d) => d.id === departmentId)) throw { status: 400, message: 'Unknown department.' };
@@ -1489,10 +1555,12 @@ const routes = {
 
   'PUT /api/programs/:id': {
     auth: true,
-    roles: ['it'],
+    roles: ['vpaa', 'admin'],
     handler: (db, ctx, query, body, params) => {
       const program = (db.programs || []).find((p) => p.id === params.id);
       if (!program) throw { status: 404, message: 'Program not found.' };
+      assertCollegeScope(db, ctx.user, program.departmentId, '', 'programs');
+      if (body.departmentId !== undefined) assertCollegeScope(db, ctx.user, body.departmentId, '', 'programs');
       if (body.departmentId !== undefined) program.departmentId = String(body.departmentId).trim();
       if (body.code !== undefined && String(body.code).trim()) program.code = String(body.code).trim();
       if (body.name !== undefined && String(body.name).trim()) program.name = String(body.name).trim();
@@ -1511,7 +1579,7 @@ const routes = {
   // Department Chair (own program/college), Dean (own college) or IT.
   'PUT /api/programs/:id/curriculum': {
     auth: true,
-    roles: ['chair', 'admin', 'it'],
+    roles: ['chair', 'admin', 'vpaa'],
     handler: (db, ctx, query, body, params) => {
       const program = (db.programs || []).find((p) => p.id === params.id);
       if (!program) throw { status: 404, message: 'Program not found.' };
@@ -1527,7 +1595,7 @@ const routes = {
   // Which courses in a program's plan of study have an OBTLP for a term.
   'GET /api/curriculum/coverage': {
     auth: true,
-    roles: ['chair', 'admin', 'vpaa', 'it'],
+    roles: ['chair', 'admin', 'vpaa'],
     handler: (db, ctx, query) => {
       const program = (db.programs || []).find((p) => p.id === String(query.get('programId') || ''));
       if (!program) throw { status: 404, message: 'Program not found.' };
@@ -1570,10 +1638,11 @@ const routes = {
 
   'DELETE /api/programs/:id': {
     auth: true,
-    roles: ['it'],
+    roles: ['vpaa', 'admin'],
     handler: (db, ctx, query, body, params) => {
       const program = (db.programs || []).find((p) => p.id === params.id);
       if (!program) throw { status: 404, message: 'Program not found.' };
+      assertCollegeScope(db, ctx.user, program.departmentId, '', 'programs');
       if ((db.courseTemplates || []).some((t) => t.programId === program.id)) {
         throw { status: 409, message: 'This program still has course templates under it. Remove those first.' };
       }
@@ -1589,16 +1658,17 @@ const routes = {
   'GET /api/obtlp-templates': {
     auth: true,
     handler: (db, ctx) => {
-      const isStaff = isReviewer(ctx.user) || ctx.user.role === 'it';
       const templates = db.obtlpTemplates || [];
-      return { status: 200, data: isStaff ? templates : templates.filter((t) => t.active) };
+      return { status: 200, data: isStaff(ctx.user) ? templates : templates.filter((t) => t.active) };
     }
   },
 
   'POST /api/obtlp-templates': {
     auth: true,
-    roles: ['it'],
+    roles: ['vpaa', 'admin', 'chair'],
     handler: (db, ctx, query, body) => {
+      if (ctx.user.role !== 'vpaa' && !body.departmentId && !body.programId) body.departmentId = ownCollege(db, ctx.user);
+      assertCollegeScope(db, ctx.user, body.departmentId, body.programId, 'OBTLP templates');
       const name = String(body.name || '').trim();
       if (!name) throw { status: 400, message: 'Template name is required.' };
       if (!Array.isArray(body.sections) || !body.sections.length) {
@@ -1633,10 +1703,14 @@ const routes = {
 
   'PUT /api/obtlp-templates/:id': {
     auth: true,
-    roles: ['it'],
+    roles: ['vpaa', 'admin', 'chair'],
     handler: (db, ctx, query, body, params) => {
       const tpl = (db.obtlpTemplates || []).find((t) => t.id === params.id);
       if (!tpl) throw { status: 404, message: 'OBTLP template not found.' };
+      assertCollegeScope(db, ctx.user, tpl.departmentId, tpl.programId, 'OBTLP templates');
+      if (body.departmentId !== undefined || body.programId !== undefined) {
+        assertCollegeScope(db, ctx.user, body.departmentId !== undefined ? body.departmentId : tpl.departmentId, body.programId !== undefined ? body.programId : '', 'OBTLP templates');
+      }
       if (body.departmentId !== undefined || body.programId !== undefined) {
         assertDeptProgramLink(db, body.departmentId !== undefined ? body.departmentId : tpl.departmentId, body.programId !== undefined ? body.programId : tpl.programId);
       }
@@ -1664,10 +1738,13 @@ const routes = {
   // a college's form, or a template for another college), then adjust it.
   'POST /api/obtlp-templates/:id/duplicate': {
     auth: true,
-    roles: ['it'],
+    roles: ['vpaa', 'admin', 'chair'],
     handler: (db, ctx, query, body, params) => {
       const src = (db.obtlpTemplates || []).find((t) => t.id === params.id);
       if (!src) throw { status: 404, message: 'OBTLP template not found.' };
+      // Any template can be copied, but the copy must land in your college.
+      if (ctx.user.role !== 'vpaa' && body.departmentId === undefined) body.departmentId = ownCollege(db, ctx.user);
+      assertCollegeScope(db, ctx.user, body.departmentId !== undefined ? body.departmentId : src.departmentId, '', 'OBTLP templates');
       let code = String(body.code || '').trim() || `${src.code}-COPY`;
       const taken = (c) => db.obtlpTemplates.some((t) => t.code.toLowerCase() === c.toLowerCase());
       if (body.code && taken(code)) throw { status: 409, message: `A template with code ${code} already exists.` };
@@ -1696,10 +1773,11 @@ const routes = {
 
   'DELETE /api/obtlp-templates/:id': {
     auth: true,
-    roles: ['it'],
+    roles: ['vpaa', 'admin', 'chair'],
     handler: (db, ctx, query, body, params) => {
       const tpl = (db.obtlpTemplates || []).find((t) => t.id === params.id);
       if (!tpl) throw { status: 404, message: 'OBTLP template not found.' };
+      assertCollegeScope(db, ctx.user, tpl.departmentId, tpl.programId, 'OBTLP templates');
       if ((db.courseTemplates || []).some((t) => t.obtlpTemplateId === tpl.id)) {
         throw { status: 409, message: 'This template is still linked to course templates. Unlink those first.' };
       }
@@ -1725,7 +1803,7 @@ const routes = {
 
   'PUT /api/org-profile': {
     auth: true,
-    roles: ['it'],
+    roles: ['vpaa'],
     handler: (db, ctx, query, body) => {
       db.orgProfile = Object.assign({}, db.orgProfile, body, { updatedAt: store.nowIso() });
       pushAudit(db, { actor: ctx.user.id, action: 'org-profile-update', portfolioId: null, detail: 'Updated organization profile' });
@@ -1744,8 +1822,10 @@ const routes = {
 
   'POST /api/course-templates': {
     auth: true,
-    roles: ['it'],
+    roles: ['vpaa', 'admin', 'chair'],
     handler: (db, ctx, query, body) => {
+      if (ctx.user.role !== 'vpaa' && !body.departmentId && !body.programId) body.departmentId = ownCollege(db, ctx.user);
+      assertCollegeScope(db, ctx.user, body.departmentId, body.programId, 'course templates');
       const courseCode = String(body.courseCode || '').trim();
       if (!courseCode) throw { status: 400, message: 'Course code is required.' };
       if (!db.courseTemplates) db.courseTemplates = [];
@@ -1798,10 +1878,14 @@ const routes = {
 
   'PUT /api/course-templates/:id': {
     auth: true,
-    roles: ['it'],
+    roles: ['vpaa', 'admin', 'chair'],
     handler: (db, ctx, query, body, params) => {
       const tpl = (db.courseTemplates || []).find((t) => t.id === params.id);
       if (!tpl) throw { status: 404, message: 'Course template not found.' };
+      assertCollegeScope(db, ctx.user, tpl.departmentId, tpl.programId, 'course templates');
+      if (body.departmentId !== undefined || body.programId !== undefined) {
+        assertCollegeScope(db, ctx.user, body.departmentId !== undefined ? body.departmentId : tpl.departmentId, body.programId !== undefined ? body.programId : '', 'course templates');
+      }
       if (body.courseCode !== undefined) tpl.courseCode = String(body.courseCode || '').trim();
       if (body.courseTitle !== undefined) tpl.courseTitle = String(body.courseTitle || '').trim();
       if (body.description !== undefined) tpl.description = String(body.description || '');
@@ -1844,10 +1928,11 @@ const routes = {
 
   'DELETE /api/course-templates/:id': {
     auth: true,
-    roles: ['it'],
+    roles: ['vpaa', 'admin', 'chair'],
     handler: (db, ctx, query, body, params) => {
       const tpl = (db.courseTemplates || []).find((t) => t.id === params.id);
       if (!tpl) throw { status: 404, message: 'Course template not found.' };
+      assertCollegeScope(db, ctx.user, tpl.departmentId, tpl.programId, 'course templates');
       db.courseTemplates = (db.courseTemplates || []).filter((t) => t.id !== params.id);
       pushAudit(db, { actor: ctx.user.id, action: 'template-delete', portfolioId: null, detail: `Deleted course template for ${tpl.courseCode}` });
       return { status: 200, data: { ok: true } };
@@ -2068,14 +2153,17 @@ const routes = {
         p.updatedAt = store.nowIso();
         if (next) {
           p.reviewStage = next;
-          pushAudit(db, { actor: ctx.user.id, action: 'endorse', portfolioId: p.id, detail: `${ROLE_LABEL[stage]} approved ${p.courseCode} and forwarded it to the ${ROLE_LABEL[next]}` });
+          // Review (Department Chair) and approval (Dean) are separate steps:
+          // the chair's "approve" marks the OBTLP as reviewed and endorses it.
+          const verb = stage === 'chair' ? 'reviewed' : 'approved';
+          pushAudit(db, { actor: ctx.user.id, action: 'endorse', portfolioId: p.id, detail: `${ROLE_LABEL[stage]} ${verb} ${p.courseCode} and endorsed it to the ${ROLE_LABEL[next]}` });
           pushNotification(db, {
             userId: p.facultyId,
-            title: `Approved by the ${ROLE_LABEL[stage]}`,
-            message: `${p.courseCode} was approved by ${ctx.user.name} (${ROLE_LABEL[stage]}) and is now with the ${ROLE_LABEL[next]}.`,
+            title: stage === 'chair' ? 'Reviewed by the Department Chair' : `Approved by the ${ROLE_LABEL[stage]}`,
+            message: `${p.courseCode} was ${verb} by ${ctx.user.name} (${ROLE_LABEL[stage]}) and is now with the ${ROLE_LABEL[next]} for ${next === 'chair' ? 'review' : 'approval'}.`,
             portfolioId: p.id
           });
-          notifyStage(db, p, next, 'OBTLP for Your Approval', `${p.courseCode} was approved by the ${ROLE_LABEL[stage]} and now needs your approval.`);
+          notifyStage(db, p, next, 'OBTLP for Your Approval', `${p.courseCode} was ${verb} by the ${ROLE_LABEL[stage]} and now needs your approval.`);
           return { status: 200, data: p };
         }
         p.status = 'Approved';
@@ -2090,6 +2178,15 @@ const routes = {
           message: `Your ${p.courseCode} OBTLP has been given final approval by ${ctx.user.name} (${ROLE_LABEL[stage]}).`,
           portfolioId: p.id
         });
+        // A copy goes to the VPAA (all colleges).
+        p.copiesSentAt = store.nowIso();
+        (db.users || []).filter((u) => u.id !== ctx.user.id && u.role === 'vpaa')
+          .forEach((u) => pushNotification(db, {
+            userId: u.id,
+            title: 'Copy of an Approved OBTLP',
+            message: `${p.courseCode} — ${p.courseTitle || ''} (${((db.users || []).find((x) => x.id === p.facultyId) || {}).name || 'faculty'}) was approved by ${ctx.user.name} (${ROLE_LABEL[stage]}). Your copy is in Approved OBTLPs.`,
+            portfolioId: p.id
+          }));
         return { status: 200, data: p };
       }
 
@@ -2215,7 +2312,7 @@ const routes = {
 
   'PUT /api/settings': {
     auth: true,
-    roles: ['it'],
+    roles: ['vpaa'],
     handler: (db, ctx, query, body) => {
       const allowed = ['systemName', 'schoolName', 'schoolAddress'];
       const patch = {};
@@ -2229,22 +2326,27 @@ const routes = {
   },
 
   // ---- users (IT admin only) ----
+  // The accounts this person manages (and their own).
   'GET /api/users': {
     auth: true,
-    roles: ['it'],
-    handler: (db) => ({ status: 200, data: (db.users || []).map(stripPassword) })
+    roles: ACCOUNT_MANAGERS,
+    handler: (db, ctx) => ({
+      status: 200,
+      data: (db.users || []).filter((u) => u.id === ctx.user.id || canManageAccount(db, ctx.user, u)).map(stripPassword)
+    })
   },
 
   'POST /api/users': {
     auth: true,
-    roles: ['it'],
+    roles: ACCOUNT_MANAGERS,
     handler: (db, ctx, query, body) => {
       const name = String(body.name || '').trim();
       const username = String(body.username || '').trim();
       if (!name || !username || !body.role) {
         throw { status: 400, message: 'Name, username, and role are required.' };
       }
-      if (!isRole(body.role)) throw { status: 400, message: 'Role must be one of: faculty, chair, admin (Dean), vpaa, it.' };
+      if (!isRole(body.role)) throw { status: 400, message: 'Role must be one of: faculty, chair, admin (Dean), vpaa.' };
+      assertAssignableRole(ctx.user, String(body.role).toLowerCase());
       if (!isEmail(username)) throw { status: 400, message: 'Use the person\'s email address as the username — sign-in codes are sent there.' };
       if (findUserByUsername(db, username) || (db.users || []).some((u) => userEmail(u) === username.toLowerCase())) {
         throw { status: 409, message: 'A user with that email already exists.' };
@@ -2258,12 +2360,13 @@ const routes = {
         username,
         role: String(body.role).toLowerCase(),
         email: username.toLowerCase(),
-        createdVia: 'it-admin',
+        createdVia: ctx.user.role,
         passwordHash: auth.hashPassword(password)
       };
-      if (DEPT_ROLES.includes(user.role) && body.departmentId) {
-        if (!findDepartment(db, String(body.departmentId))) throw { status: 400, message: 'Selected department was not found.' };
-        user.departmentId = String(body.departmentId);
+      const college = DEPT_ROLES.includes(user.role) ? collegeForNewAccount(db, ctx.user, body.departmentId) : '';
+      if (college) {
+        if (!findDepartment(db, college)) throw { status: 400, message: 'Selected department was not found.' };
+        user.departmentId = college;
       }
       if (user.role === 'chair' && body.programId) {
         assertChairProgram(db, user, String(body.programId));
@@ -2278,12 +2381,18 @@ const routes = {
 
   'PUT /api/users/:id': {
     auth: true,
-    roles: ['it'],
+    roles: ACCOUNT_MANAGERS,
     handler: (db, ctx, query, body, params) => {
       const u = (db.users || []).find((x) => x.id === params.id);
       if (!u) throw { status: 404, message: 'User not found.' };
       if (body.role !== undefined && !isRole(body.role)) {
-        throw { status: 400, message: 'Role must be one of: faculty, chair, admin (Dean), vpaa, it.' };
+        throw { status: 400, message: 'Role must be one of: faculty, chair, admin (Dean), vpaa.' };
+      }
+      if (u.id !== ctx.user.id) assertCanManageAccount(db, ctx.user, u);
+      if (body.role !== undefined && String(body.role).toLowerCase() !== u.role) assertAssignableRole(ctx.user, String(body.role).toLowerCase());
+      // Deans and secretaries keep accounts inside their own college.
+      if (body.departmentId !== undefined && ctx.user.role !== 'vpaa' && String(body.departmentId || '') !== ownCollege(db, ctx.user)) {
+        throw { status: 403, message: 'Only the VPAA can move an account to another college.' };
       }
       if (body.username !== undefined) {
         const existing = findUserByUsername(db, body.username);
@@ -2296,8 +2405,8 @@ const routes = {
       if (newRole !== u.role) {
         assertNotProtected(u, ctx, 'changed to another role');
         if (u.id === ctx.user.id) throw { status: 400, message: 'You can\'t change your own role.' };
-        if (u.role === 'it' && countIt(db) <= 1) {
-          throw { status: 400, message: 'This is the only IT Administrator. Add another one before changing this role.' };
+        if (u.role === 'vpaa' && countVpaa(db) <= 1) {
+          throw { status: 400, message: 'This is the only VPAA account. Add another one before changing this role.' };
         }
       }
       const oldRole = u.role;
@@ -2344,21 +2453,22 @@ const routes = {
   // person gets an email saying so. Their portfolios stay for the record.
   'DELETE /api/users/:id': {
     auth: true,
-    roles: ['it'],
+    roles: ACCOUNT_MANAGERS,
     handler: (db, ctx, query, body, params) => {
       if (params.id === ctx.user.id) throw { status: 400, message: 'You cannot delete your own account while signed in.' };
       const idx = (db.users || []).findIndex((x) => x.id === params.id);
       if (idx === -1) throw { status: 404, message: 'User not found.' };
       const target = db.users[idx];
       assertNotProtected(target, ctx, 'deleted');
-      if (target.role === 'it' && countIt(db) <= 1) {
-        throw { status: 400, message: 'You can\'t delete the only IT Administrator.' };
+      assertCanManageAccount(db, ctx.user, target);
+      if (target.role === 'vpaa' && countVpaa(db) <= 1) {
+        throw { status: 400, message: 'You can\'t delete the only VPAA account.' };
       }
       if (String(body.confirmUsername || '').trim().toLowerCase() !== String(target.username).toLowerCase()) {
         throw { status: 400, message: `Type "${target.username}" exactly to confirm.` };
       }
       if (!body.password || !auth.verifyPassword(String(body.password), ctx.user.passwordHash)) {
-        // 403, not 401: a 401 would sign the IT Administrator out.
+        // 403, not 401: a 401 would sign this person out.
         throw { status: 403, message: 'Your password is incorrect. The account was not deleted.' };
       }
       db.users.splice(idx, 1);
@@ -2376,9 +2486,9 @@ const routes = {
         status: 200,
         data: { ok: true, emailed: !!userEmail(removed) && (mailer.brevoConfigured() || mailer.devLogMode()) },
         afterCommit: accountNotice(removed, 'Your OBTLP account was removed', [
-          `Your OBTLP Generator System account (${removed.username}) was removed by an IT Administrator (${ctx.user.name}) on ${new Date().toLocaleString('en-PH', { timeZone: 'Asia/Manila' })}.`,
+          `Your OBTLP Generator System account (${removed.username}) was removed by ${ctx.user.name} (${ROLE_LABEL[ctx.user.role]}) on ${new Date().toLocaleString('en-PH', { timeZone: 'Asia/Manila' })}.`,
           'You can no longer sign in with it.',
-          'If you think this was a mistake, please contact your college\'s IT Administrator.'
+          'If you think this was a mistake, please contact your college\'s Dean.'
         ])
       };
     }
@@ -2386,11 +2496,12 @@ const routes = {
 
   'POST /api/users/:id/password': {
     auth: true,
-    roles: ['it'],
+    roles: ACCOUNT_MANAGERS,
     handler: (db, ctx, query, body, params) => {
       const u = (db.users || []).find((x) => x.id === params.id);
       if (!u) throw { status: 404, message: 'User not found.' };
       assertNotProtected(u, ctx, 'given a new password');
+      if (u.id !== ctx.user.id) assertCanManageAccount(db, ctx.user, u);
       if (!body.newPassword) throw { status: 400, message: 'Please enter a new password.' };
       assertStrongPassword(String(body.newPassword));
       u.passwordHash = auth.hashPassword(String(body.newPassword));
@@ -2405,9 +2516,9 @@ const routes = {
         status: 200,
         data: { ok: true },
         afterCommit: u.id === ctx.user.id ? null : accountNotice(u, 'Your OBTLP password was reset', [
-          `An IT Administrator (${ctx.user.name}) set a new password for your OBTLP Generator System account (${u.username}) on ${new Date().toLocaleString('en-PH', { timeZone: 'Asia/Manila' })}.`,
+          `${ctx.user.name} (${ROLE_LABEL[ctx.user.role]}) set a new password for your OBTLP Generator System account (${u.username}) on ${new Date().toLocaleString('en-PH', { timeZone: 'Asia/Manila' })}.`,
           'Ask them for the new password, then change it from your Profile page after signing in.',
-          'If you did not ask for this, contact your college\'s IT Administrator right away.'
+          'If you did not ask for this, contact your college\'s Dean right away.'
         ])
       };
     }
@@ -2424,9 +2535,11 @@ const routes = {
     }
   },
 
+  // The Dean sets the deadlines (adviser's notes); the VPAA can set
+  // university-wide ones.
   'POST /api/deadlines': {
     auth: true,
-    roles: ['chair', 'admin', 'vpaa', 'it'],
+    roles: ['admin', 'vpaa'],
     handler: (db, ctx, query, body) => {
       const academicYear = String(body.academicYear || '').trim();
       const semester = String(body.semester || '').trim();
@@ -2464,7 +2577,7 @@ const routes = {
 
   'DELETE /api/deadlines/:id': {
     auth: true,
-    roles: ['chair', 'admin', 'vpaa', 'it'],
+    roles: ['admin', 'vpaa'],
     handler: (db, ctx, query, body, params) => {
       const d = (db.deadlines || []).find((x) => x.id === params.id);
       if (!d) throw { status: 404, message: 'Deadline not found.' };
@@ -2480,7 +2593,7 @@ const routes = {
   // automatically every hour).
   'POST /api/deadlines/send-reminders': {
     auth: true,
-    roles: ['admin', 'vpaa', 'it'],
+    roles: ['admin', 'vpaa'],
     handler: (db) => {
       const { sent, jobs } = runDeadlineSweep(db);
       return { status: 200, data: { sent }, afterCommit: jobs.length ? () => Promise.all(jobs.map((j) => j())) : null };
@@ -2490,7 +2603,7 @@ const routes = {
   // ---- reports (late / unsubmitted / status) ----
   'GET /api/reports': {
     auth: true,
-    roles: ['chair', 'admin', 'vpaa', 'it'],
+    roles: ['chair', 'admin', 'vpaa'],
     handler: (db, ctx, query) => {
       const own = adminDepartmentId(db, ctx.user);
       const deptFilter = own || String(query.get('departmentId') || '');
@@ -2603,7 +2716,7 @@ const routes = {
   // Archive every approved OBTLP of a past term at once.
   'POST /api/archive/term': {
     auth: true,
-    roles: ['admin', 'vpaa', 'it'],
+    roles: ['admin', 'vpaa'],
     handler: (db, ctx, query, body) => {
       const academicYear = String(body.academicYear || '').trim();
       const semester = String(body.semester || '').trim();
@@ -2717,8 +2830,8 @@ const routes = {
   // ---- backup (IT admin only) ----
   'POST /api/backup': {
     auth: true,
-    roles: ['it'],
-    // Returns the backup to the IT Administrator's browser, which saves it
+    roles: ['vpaa'],
+    // Returns the backup to the VPAA's browser, which saves it
     // as a .json file on their computer. (Render's disk is wiped on every
     // redeploy, so a copy kept on the server would not survive.) Sign-in
     // secrets that are only useful while live are left out: sessions,
@@ -2835,7 +2948,7 @@ async function handleDocumentDownload(req, res, pathname) {
     const ctx = requireAuth(db, req);
     const p = (db.portfolios || []).find((x) => x.id === portfolioId);
     if (!p) return sendJson(res, 404, { error: 'OBTLP not found.' });
-    if (p.facultyId !== ctx.user.id && !isReviewer(ctx.user) && ctx.user.role !== 'it') {
+    if (p.facultyId !== ctx.user.id && !isStaff(ctx.user)) {
       return sendJson(res, 403, { error: 'You do not have access to this document.' });
     }
     if (p.facultyId !== ctx.user.id && !inAdminScope(db, ctx.user, p)) {
@@ -2882,8 +2995,10 @@ async function handleTemplateFileUpload(req, res, templateId) {
   try {
     const db = await store.readDb();
     const ctx = requireAuth(db, req);
-    requireRole(ctx, ['it']);
-    if (!(db.obtlpTemplates || []).some((t) => t.id === templateId)) throw { status: 404, message: 'OBTLP template not found.' };
+    requireRole(ctx, ['vpaa', 'admin', 'chair']);
+    const target = (db.obtlpTemplates || []).find((t) => t.id === templateId);
+    if (!target) throw { status: 404, message: 'OBTLP template not found.' };
+    assertCollegeScope(db, ctx.user, target.departmentId, target.programId, 'OBTLP templates');
     const name = String(body.name || '').trim();
     if (!name || !body.dataBase64) throw { status: 400, message: 'A file name and file contents are required.' };
     const ext = docExtOf(name);
@@ -2921,8 +3036,7 @@ async function handleTemplateFileDownload(req, res, templateId) {
   try {
     const db = await store.readDb();
     const ctx = requireAuth(db, req);
-    const isStaff = isReviewer(ctx.user) || ctx.user.role === 'it';
-    const tpl = (db.obtlpTemplates || []).find((t) => t.id === templateId && (isStaff || t.active));
+    const tpl = (db.obtlpTemplates || []).find((t) => t.id === templateId && (isStaff(ctx.user) || t.active));
     if (!tpl) return sendJson(res, 404, { error: 'OBTLP template not found.' });
     if (!tpl.file) return sendJson(res, 404, { error: 'No file has been inserted into this template yet.' });
     const buffer = await store.getFile(tpl.file.id);
@@ -3015,8 +3129,9 @@ store.initDbIfMissing()
   // General Education vs Specialized / Professional templates — see
   // seed-course-categories.js.
   .then(() => require('./seed-course-categories').ensureCourseCategories(store))
-  // Built-in IT Administrator from DEFAULT_IT_EMAIL / DEFAULT_IT_PASSWORD
-  // (see seed-admin.js) — public sign-up only creates Faculty accounts.
+  // Built-in main account (VPAA) from DEFAULT_IT_EMAIL / DEFAULT_IT_PASSWORD,
+  // and old IT Administrator accounts moved to VPAA (see seed-admin.js) —
+  // public sign-up only creates Faculty accounts.
   .then(() => require('./seed-admin').ensureDefaultItAdmin(store))
   .then(() => {
     server.listen(PORT, () => {

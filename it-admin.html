@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <script>(function(){try{if(localStorage.getItem('obtlp-theme')==='dark'){document.documentElement.setAttribute('data-theme','dark');}}catch(e){}})();</script>
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>IT Administrator · System Overview</title>
+  <title>Administration · OBTLP</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
@@ -19,23 +19,11 @@
           <div><p class="brand-title">OBTLP</p><p class="brand-sub">Generator System</p></div>
         </a>
       </div>
-      <nav class="nav">
-        <p class="nav-section">Administration</p>
-        <span class="nav-link active" data-tab="overview"><i data-lucide="shield-check" class="svg-icon"></i> System Overview</span>
-        <span class="nav-link" data-tab="users"><i data-lucide="users" class="svg-icon"></i> User Accounts</span>
-        <span class="nav-link" data-tab="settings"><i data-lucide="settings" class="svg-icon"></i> Settings</span>
-        <p class="nav-section">Templates</p>
-        <span class="nav-link" data-tab="templates"><i data-lucide="book-open" class="svg-icon"></i> Course Templates</span>
-        <span class="nav-link" data-tab="obtlp-templates"><i data-lucide="layout-template" class="svg-icon"></i> Departments &amp; OBTLP Templates</span>
-        <p class="nav-section">Monitoring</p>
-        <p class="nav-section" data-account-section>Account</p>
-        <a href="profile.html" class="nav-link"><i data-lucide="user-cog" class="svg-icon"></i> Profile</a>
-        <span class="nav-link" data-action="notifications"><i data-lucide="bell" class="svg-icon"></i> Notifications</span>
-      </nav>
+      <nav class="nav" data-auto-nav></nav>
       <div class="sidebar-foot">
         <div class="user-row">
           <div class="avatar" id="user-avatar">–</div>
-          <div><p class="user-name" id="user-name">–</p><p class="user-role">IT Administrator</p></div>
+          <div><p class="user-name" id="user-name">–</p><p class="user-role" id="user-role">–</p></div>
         </div>
         <button type="button" id="theme-toggle" class="theme-toggle-row">
           <i data-lucide="moon" class="svg-icon theme-icon-moon"></i>
@@ -81,7 +69,7 @@
             <div class="promo">
               <div class="glow"></div>
               <h3>RBAC Active</h3>
-              <p style="margin-bottom:0;" id="rbac-summary">Role-based access enforcement is protecting OBTLPs, documents, and settings across 5 user roles: Faculty, Department Chair, Dean, VPAA and IT Administrator.</p>
+              <p style="margin-bottom:0;" id="rbac-summary">Role-based access protects OBTLPs, documents and settings across 4 roles: Faculty (writes), Department Chair (reviews, keeps templates), Dean (approves, sets deadlines, manages the college) and VPAA (copies of approved OBTLPs, runs the system).</p>
             </div>
           </section>
         </div>
@@ -92,7 +80,7 @@
         <header class="page-header">
           <div>
             <h1 class="page-title">User Accounts</h1>
-            <p class="page-subtitle">Faculty (teachers) sign up on their own. Department Chair, Dean, VPAA and IT Administrator accounts are created here, and roles and access are assigned here.</p>
+            <p class="page-subtitle" id="users-subtitle">Faculty (teachers) sign up on their own. Other accounts are created here, and roles and colleges are assigned here.</p>
           </div>
           <div class="header-actions">
             <button class="btn btn-primary" id="btn-new-user"><i data-lucide="user-plus" class="svg-icon"></i> New User</button>
@@ -130,7 +118,7 @@
 
         <section class="card card-pad" style="max-width:36rem;margin-bottom:1.5rem;">
           <h3 class="card-title" style="margin-bottom:0.25rem;">Approval Hierarchy</h3>
-          <p class="section-sub" style="margin-bottom:1rem;">Every OBTLP is written by the teacher, then approved by the Department Chair and the Dean. Turn on the VPAA step if the VPAA gives the final approval.</p>
+          <p class="section-sub" style="margin-bottom:1rem;">Every OBTLP is written by the teacher, reviewed by the Department Chair and approved by the Dean; the VPAA gets a copy. Turn on the VPAA step only if the VPAA must also give the final approval.</p>
           <ol class="hierarchy-steps" id="hierarchy-steps"></ol>
           <label class="check-row"><input type="checkbox" id="s-requireVpaa" /> <span><b>Require VPAA final approval</b><br><span class="t-muted">Off: the Dean gives the final approval. On: Dean → VPAA.</span></span></label>
           <p class="section-sub" style="margin-top:0.75rem;">OBTLPs already waiting keep their current step. A college without a Department Chair account goes straight to the Dean.</p>
@@ -203,8 +191,8 @@
       <section class="tab-panel" data-tab-panel="obtlp-templates">
         <header class="page-header">
           <div>
-            <h1 class="page-title">Departments &amp; OBTLP Templates</h1>
-            <p class="page-subtitle">Department → Program → OBTLP Template structure behind automated generation. An OBTLP Template is the layout of the official form; each course's content lives in Course Templates.</p>
+            <h1 class="page-title" id="obtlp-title">Colleges, Programs &amp; OBTLP Templates</h1>
+            <p class="page-subtitle" id="obtlp-subtitle">College → Program → OBTLP Template structure behind automated generation. An OBTLP Template is the layout of the official form; each course's content lives in Course Templates. The Department Chair keeps each college's templates.</p>
           </div>
         </header>
 
@@ -269,13 +257,12 @@
             <option value="chair">Department Chair</option>
             <option value="admin">Dean</option>
             <option value="vpaa">VPAA</option>
-            <option value="it">IT Administrator</option>
           </select>
         </div>
         <div class="field" id="u-department-field" style="display:none;">
-          <label class="field-label" for="u-department">Department</label>
+          <label class="field-label" for="u-department">College</label>
           <select class="input select" id="u-department"></select>
-          <p class="section-sub" style="margin-top:0.35rem;">Faculty are listed under this college; a Department Chair or Dean only sees and approves its OBTLPs.</p>
+          <p class="section-sub" style="margin-top:0.35rem;">Faculty are listed under this college; a Department Chair or Dean only works on its OBTLPs.</p>
         </div>
         <div class="field" id="u-program-field" style="display:none;">
           <label class="field-label" for="u-program">Program (optional)</label>
@@ -573,22 +560,39 @@
       const ui = window.__OBTLP_UI__;
       const session = api.getSession();
       if (!session) { window.location.href = 'index.html'; return; }
-      if (session.role !== 'it') { window.location.href = window.OBTLP_ROLES.home(session.role); return; }
+      // The IT Administrator is gone (adviser's notes): this page is now the
+      // Administration page of the VPAA (everything, all colleges), the Dean
+      // (own college's accounts, programs, templates), the Department Chair
+      // (own college's templates).
+      const R = window.OBTLP_ROLES;
+      const myRole = session.role;
+      const TABS = R.adminTabs(myRole);
+      if (!TABS.length) { window.location.href = R.home(myRole); return; }
+      const isVpaa = myRole === 'vpaa';
+      const ASSIGNABLE = { vpaa: ['faculty', 'chair', 'admin', 'vpaa'], admin: ['faculty', 'chair'] }[myRole] || [];
+      const meState = await api.getState().catch(() => ({}));
+      const myCollege = (meState.myDepartment && meState.myDepartment.id) || '';
+      const myCollegeName = (meState.myDepartment && meState.myDepartment.name) || '';
+      // Colleges this person works on (all for the VPAA).
+      const ownDepts = (list) => (isVpaa ? list : list.filter((d) => d.id === myCollege));
+      document.getElementById('user-role').textContent = R.label(myRole);
 
       document.getElementById('user-name').textContent = session.name || '—';
       document.getElementById('user-avatar').textContent = (session.name || '').split(' ').map((w) => w[0]).join('').slice(0, 2).toUpperCase() || '–';
 
-      // ---------- tabs ----------
-      document.querySelectorAll('[data-tab]').forEach((el) => {
-        el.addEventListener('click', () => {
-          document.querySelectorAll('[data-tab]').forEach((x) => x.classList.remove('active'));
-          el.classList.add('active');
-          const tab = el.dataset.tab;
-          document.querySelectorAll('[data-tab-panel]').forEach((panel) => {
-            panel.classList.toggle('active', panel.dataset.tabPanel === tab);
-          });
-        });
+      // ---------- tabs (from the sidebar link, e.g. it-admin.html?tab=users) ----------
+      const wanted = new URLSearchParams(window.location.search).get('tab');
+      const activeTab = TABS.includes(wanted) ? wanted : TABS[0];
+      document.querySelectorAll('[data-tab-panel]').forEach((panel) => {
+        panel.classList.toggle('active', panel.dataset.tabPanel === activeTab);
       });
+      if (!isVpaa) {
+        document.getElementById('obtlp-title').textContent = myRole === 'chair' ? 'OBTLP Templates' : 'Programs & OBTLP Templates';
+        document.getElementById('obtlp-subtitle').textContent = `${myCollegeName || 'Your college'}: its programs and the official OBTLP forms its faculty use. ${myRole === 'chair' ? 'As Department Chair you keep these templates up to date.' : 'The Department Chair keeps the templates; you can add programs.'} University-wide forms (e.g. General Education) are kept by the VPAA.`;
+        document.getElementById('btn-new-department').style.display = 'none';
+        if (myRole !== 'admin') document.getElementById('btn-new-program').style.display = 'none';
+        document.getElementById('users-subtitle').textContent = `Accounts of ${myCollegeName || 'your college'}: faculty and Department Chair. Dean and VPAA accounts are made by the VPAA.`;
+      }
 
       function fmtWhen(iso) {
         const diffMs = Date.now() - new Date(iso).getTime();
@@ -663,7 +667,7 @@
       function scopeOptionsHtml(depts, progs, departmentId, programId, noneLabel) {
         const sel = programId ? `p:${programId}` : (departmentId ? `d:${departmentId}` : '');
         const opt = (v, label) => `<option value="${esc(v)}" ${v === sel ? 'selected' : ''}>${esc(label)}</option>`;
-        return opt('', noneLabel) + depts.slice().sort((a, b) => String(a.name).localeCompare(String(b.name))).map((d) =>
+        return (noneLabel === null ? '' : opt('', noneLabel)) + depts.slice().sort((a, b) => String(a.name).localeCompare(String(b.name))).map((d) =>
           `<optgroup label="${esc(d.name)}">${opt(`d:${d.id}`, `${d.name} — all programs`)}${progs
             .filter((p) => p.departmentId === d.id)
             .slice().sort((a, b) => String(a.name).localeCompare(String(b.name)))
@@ -701,27 +705,32 @@
           rows.innerHTML = '<tr><td colspan="5" class="t-muted" style="padding:1.5rem;">No users yet.</td></tr>';
           return;
         }
-        const itCount = usersCache.filter((u) => u.role === 'it').length;
+        const vpaaCount = usersCache.filter((u) => u.role === 'vpaa').length;
         rows.innerHTML = usersCache.map((u) => {
           const isMe = u.id === session.userId;
           const locked = u.isDefaultAdmin && !isMe;
-          const lastIt = u.role === 'it' && itCount <= 1;
-          const roleCell = (isMe || locked || lastIt)
+          const lastIt = u.role === 'vpaa' && vpaaCount <= 1;
+          const roleCell = (isMe || locked || lastIt || ASSIGNABLE.length < 2)
             ? `<span class="badge badge-accent">${roleLabel[u.role] || u.role}</span>`
             : `<select class="input select input-sm" style="min-width:11.5rem;" data-role-for="${u.id}" aria-label="Role for ${esc(u.name)}">
-                 ${Object.keys(roleLabel).map((r) => `<option value="${r}" ${r === u.role ? 'selected' : ''}>${roleLabel[r]}</option>`).join('')}
+                 ${ASSIGNABLE.map((r) => `<option value="${r}" ${r === u.role ? 'selected' : ''}>${roleLabel[r]}</option>`).join('')}
                </select>`;
           const tags = [
-            u.isDefaultAdmin ? '<span class="badge badge-approved" title="Built-in account — other IT Administrators can\'t delete it, change its role, or reset its password">Default</span>' : '',
+            u.isDefaultAdmin ? '<span class="badge badge-approved" title="Built-in main account — no one else can delete it, change its role, or reset its password">Default</span>' : '',
             isMe ? '<span class="badge badge-draft">You</span>' : ''
           ].join(' ');
-          const deleteTitle = isMe ? 'You can\'t delete your own account' : locked ? 'The default IT Administrator can\'t be deleted' : lastIt ? 'The only IT Administrator can\'t be deleted' : 'Delete';
+          const deleteTitle = isMe ? 'You can\'t delete your own account' : locked ? 'The main account can\'t be deleted' : lastIt ? 'The only VPAA account can\'t be deleted' : 'Delete';
           return `
           <tr>
             <td><div style="display:flex;align-items:center;gap:0.625rem;"><div class="avatar-sec" style="height:2rem;width:2rem;font-size:0.75rem;">${initials(u.name)}</div><span class="cell-strong">${esc(u.name)}</span> ${tags}</div></td>
             <td class="t-muted">${esc(u.username)}</td>
             <td>${roleCell}</td>
-            <td>${DEPT_ROLES.includes(u.role)
+            <td>${DEPT_ROLES.includes(u.role) && !isVpaa
+              ? `<span class="t-muted">${esc((deptCache.find((d) => d.id === u.departmentId) || {}).name || '—')}</span>`
+                + (u.role === 'chair' && u.departmentId && myRole === 'admin'
+                  ? `<select class="input select input-sm" style="max-width:19rem;margin-top:0.35rem;" data-program-for="${u.id}" aria-label="Program for ${esc(u.name)}">${programOptions(u.departmentId, u.programId || '')}</select>`
+                  : '')
+              : DEPT_ROLES.includes(u.role)
               ? `<select class="input select input-sm" style="max-width:19rem;" data-dept-for="${u.id}" aria-label="Department for ${esc(u.name)}">${deptOptions(u.departmentId || '', u.role === 'faculty' ? 'Not set' : 'Not assigned (sees all)')}</select>`
                 + (u.role === 'chair' && u.departmentId
                   ? `<select class="input select input-sm" style="max-width:19rem;margin-top:0.35rem;" data-program-for="${u.id}" aria-label="Program for ${esc(u.name)}">${programOptions(u.departmentId, u.programId || '')}</select>`
@@ -861,9 +870,12 @@
       // New user modal
       const userModal = document.getElementById('user-modal-overlay');
       const roleSelect = document.getElementById('u-role');
+      // Only the roles this person may give; Deans and Secretaries always
+      // add accounts to their own college.
+      roleSelect.innerHTML = ASSIGNABLE.map((r) => `<option value="${r}">${roleLabel[r]}</option>`).join('');
       function syncDepartmentField() {
-        document.getElementById('u-department-field').style.display = DEPT_ROLES.includes(roleSelect.value) ? '' : 'none';
-        const deptVal = document.getElementById('u-department').value;
+        document.getElementById('u-department-field').style.display = DEPT_ROLES.includes(roleSelect.value) && isVpaa ? '' : 'none';
+        const deptVal = isVpaa ? document.getElementById('u-department').value : myCollege;
         const showProg = roleSelect.value === 'chair' && !!deptVal;
         document.getElementById('u-program-field').style.display = showProg ? '' : 'none';
         if (showProg) document.getElementById('u-program').innerHTML = programOptions(deptVal, '');
@@ -896,7 +908,7 @@
           }
           const body = { name, username, role };
           if (password) body.password = password;
-          if (DEPT_ROLES.includes(role) && document.getElementById('u-department').value) body.departmentId = document.getElementById('u-department').value;
+          if (DEPT_ROLES.includes(role) && isVpaa && document.getElementById('u-department').value) body.departmentId = document.getElementById('u-department').value;
           if (role === 'chair' && document.getElementById('u-program').value) body.programId = document.getElementById('u-program').value;
           const created = await api.createUser(body);
           userModal.style.display = 'none';
@@ -1320,6 +1332,8 @@
           } catch (err) { /* labels fall back to "—" */ }
         }
         const rows = document.getElementById('template-rows');
+        const progDept = (t) => t.departmentId || ((programsCache.find((p) => p.id === t.programId) || {}).departmentId) || '';
+        if (!isVpaa) templatesCache = templatesCache.filter((t) => progDept(t) === myCollege);
         if (!templatesCache.length) {
           rows.innerHTML = '<tr><td colspan="5" class="t-muted" style="padding:1.5rem;">No course templates yet. Create one so new OBTLPs can auto-populate.</td></tr>';
           return;
@@ -1357,7 +1371,7 @@
 
       const templateModal = document.getElementById('template-modal-overlay');
       function refreshTemplateModalSelects() {
-        document.getElementById('t-scope').innerHTML = scopeOptionsHtml(departmentsCache, programsCache, '', '', '— None —');
+        document.getElementById('t-scope').innerHTML = scopeOptionsHtml(ownDepts(departmentsCache), programsCache, '', '', isVpaa ? '— None —' : null);
       }
       function openTemplateModal(tpl) {
         editingTemplateId = tpl ? tpl.id : null;
@@ -1370,7 +1384,7 @@
         document.getElementById('t-effectivityText').value = (tpl && tpl.effectivityText) || '';
         document.getElementById('t-classPoliciesOverride').value = (tpl && tpl.classPoliciesOverride) || '';
         refreshTemplateModalSelects();
-        document.getElementById('t-scope').innerHTML = scopeOptionsHtml(departmentsCache, programsCache, (tpl && tpl.departmentId) || '', (tpl && tpl.programId) || '', '— None —');
+        document.getElementById('t-scope').innerHTML = scopeOptionsHtml(ownDepts(departmentsCache), programsCache, (tpl && tpl.departmentId) || '', (tpl && tpl.programId) || '', isVpaa ? '— None —' : null);
         const usedTpl = tpl && tpl.obtlpTemplateId ? obtlpTemplatesCache.find((x) => x.id === tpl.obtlpTemplateId) : null;
         document.getElementById('t-template-hint').textContent = usedTpl
           ? `Official OBTLP form used: ${usedTpl.name}. It is chosen automatically from the college / program and the course type.`
@@ -1579,7 +1593,7 @@
         if (deptsFailed || progsFailed) {
           progRows.innerHTML = FAILED_TO_LOAD_ROW(2);
         } else {
-          progRows.innerHTML = departmentsCache.map((d) => {
+          progRows.innerHTML = ownDepts(departmentsCache).map((d) => {
             const progs = programsCache.filter((p) => p.departmentId === d.id);
             if (!progs.length) return `<tr class="dpt-first">${deptCell(d, 1)}<td class="t-muted">No programs yet</td></tr>`;
             return progs.map((p, i) => `<tr class="${i === 0 ? 'dpt-first' : ''}">${i === 0 ? deptCell(d, progs.length) : ''}<td><div class="cell-strong">${esc(p.name)}</div></td></tr>`).join('');
@@ -1612,6 +1626,12 @@
             ? `<button type="button" class="tpl-file-link" data-open-tpl-file="${t.id}" title="Open ${esc(t.file.name)}">${icon('paperclip')}<span>${esc(t.file.name)}</span></button>`
             : '';
           const forWhom = scopeLabel(departmentsCache, programsCache, t.departmentId, t.programId, 'All colleges (university-wide)');
+          if (!isVpaa && deptOf(t) !== myCollege) {
+            return `
+            <td><div class="cell-strong">${esc(t.name)}</div><div class="cell-sub">${esc(forWhom)} · Version ${esc(t.version || '1')} · ${cat}</div>${fileLink}</td>
+            <td><span class="badge ${t.active ? 'badge-approved' : 'badge-draft'}">${t.active ? 'Active' : 'Inactive'}</span></td>
+            <td class="right t-muted" style="font-size:0.8125rem;">Kept by the VPAA</td>`;
+          }
           return `
             <td><div class="cell-strong">${esc(t.name)}</div><div class="cell-sub">${esc(forWhom)} · Version ${esc(t.version || '1')} · ${cat}</div>${fileLink}</td>
             <td><button type="button" class="badge ${t.active ? 'badge-approved' : 'badge-draft'}" data-toggle-template="${t.id}" style="cursor:pointer;border:none;">${t.active ? 'Active' : 'Inactive'}</button></td>
@@ -1634,7 +1654,7 @@
         };
         // University-wide templates (e.g. General Education) first, then each
         // college's own; one row per template.
-        const ordered = obtlpTemplatesCache.filter((t) => !deptOf(t)).concat(groups.reduce((all, g) => all.concat(g.tpls), []));
+        const ordered = obtlpTemplatesCache.filter((t) => !deptOf(t)).concat(groups.filter((g) => isVpaa || g.dept.id === myCollege).reduce((all, g) => all.concat(g.tpls), []));
         tplRows.innerHTML = ordered.map((t) => `<tr>${tplCells(t)}</tr>`).join('')
           || '<tr><td colspan="3" class="t-muted" style="padding:1.5rem;">No OBTLP templates yet.</td></tr>';
         if (window.lucide) lucide.createIcons();
@@ -1799,7 +1819,7 @@
         document.getElementById('program-modal-title').textContent = program ? `Edit Program — ${program.name}` : 'New Program';
         document.getElementById('program-save-btn').textContent = program ? 'Save Program' : 'Create Program';
         document.getElementById('program-form').reset();
-        populateSelect(document.getElementById('pr-departmentId'), departmentsCache.slice().sort((a, b) => String(a.name).localeCompare(String(b.name))), 'id', (d) => d.name, 'Select a college / department');
+        populateSelect(document.getElementById('pr-departmentId'), ownDepts(departmentsCache).slice().sort((a, b) => String(a.name).localeCompare(String(b.name))), 'id', (d) => d.name, 'Select a college / department');
         document.getElementById('pr-departmentId').value = program ? program.departmentId : '';
         document.getElementById('pr-name').value = program ? program.name : '';
         document.getElementById('pr-peoIntro').value = program ? (program.peoIntro || '') : '';
@@ -1868,7 +1888,7 @@
         document.getElementById('obtlp-template-modal-title').textContent = tpl ? `Edit Template — ${tpl.name}` : 'New OBTLP Template';
         document.getElementById('obtlp-template-save-btn').textContent = tpl ? 'Save Template' : 'Create Template';
         document.getElementById('ot-name').value = tpl ? tpl.name : '';
-        document.getElementById('ot-scope').innerHTML = scopeOptionsHtml(departmentsCache, programsCache, tpl ? (tpl.departmentId || '') : '', tpl ? (tpl.programId || '') : '', 'All colleges (university-wide)');
+        document.getElementById('ot-scope').innerHTML = scopeOptionsHtml(ownDepts(departmentsCache), programsCache, tpl ? (tpl.departmentId || '') : '', tpl ? (tpl.programId || '') : '', isVpaa ? 'All colleges (university-wide)' : null);
         document.getElementById('ot-version').value = tpl ? (tpl.version || '') : '1';
         document.getElementById('ot-formCode').value = tpl ? (tpl.formCode || '') : '';
         document.getElementById('ot-effectivityText').value = tpl ? (tpl.effectivityText || '') : '';
@@ -2255,7 +2275,13 @@
       });
 
       try {
-        await Promise.all([loadOverview(), loadUsers(), loadSettings(), loadOrgProfile(), loadTemplates(), loadDepartmentsProgramsTemplates()]);
+        const loads = [];
+        if (TABS.includes('overview')) loads.push(loadOverview());
+        if (TABS.includes('users')) loads.push(loadUsers());
+        if (TABS.includes('settings')) loads.push(loadSettings(), loadOrgProfile());
+        if (TABS.includes('templates')) loads.push(loadTemplates());
+        if (TABS.includes('obtlp-templates') || TABS.includes('templates')) loads.push(loadDepartmentsProgramsTemplates());
+        await Promise.all(loads);
       } catch (err) {
         ui.notifyError(err);
       }

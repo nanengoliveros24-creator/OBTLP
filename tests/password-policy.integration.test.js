@@ -99,8 +99,8 @@ test('first-run setup also needs a strong password', async () => {
   const fresh = await startServer();
   try {
     const c = makeClient(fresh.baseUrl);
-    assert.equal((await c.post('/api/setup', { name: 'Root', username: 'root', password: 'rootpass', role: 'it' })).status, 400);
-    assert.equal((await c.post('/api/setup', { name: 'Root', username: 'root', password: 'Root#Pass1', role: 'it' })).status, 201);
+    assert.equal((await c.post('/api/setup', { name: 'Root', username: 'root', password: 'rootpass', role: 'vpaa' })).status, 400);
+    assert.equal((await c.post('/api/setup', { name: 'Root', username: 'root', password: 'Root#Pass1', role: 'vpaa' })).status, 201);
   } finally {
     await fresh.stop();
   }

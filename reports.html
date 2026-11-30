@@ -72,7 +72,7 @@
         <div class="table-wrap"><table class="data" id="rep-table"><thead></thead><tbody><tr><td class="t-muted" style="padding:1.5rem;">Loading…</td></tr></tbody></table></div>
       </section>
 
-      <!-- Deadlines (Dean / VPAA / IT; Chair can set their own college's) -->
+      <!-- Deadlines: set by the Dean (own college) or the VPAA (any); others see them -->
       <section class="card card-pad no-print" style="margin-top:1.5rem;" id="deadline-card">
         <div class="section-head" style="padding:0;border:0;margin-bottom:0.75rem;">
           <div>
@@ -109,7 +109,9 @@
     if (!session) window.location.href = 'index.html';
     else if (session.role === 'faculty') window.location.href = 'dashboard.html';
     const role = session ? session.role : '';
-    const university = role === 'vpaa' || role === 'it';
+    const university = role === 'vpaa';
+    // The Dean sets deadlines (adviser's notes); the VPAA can set university-wide ones.
+    const setsDeadlines = role === 'admin' || role === 'vpaa';
 
     function esc(v) { return String(v == null ? '' : v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
     function day(iso) { return iso ? new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }) : '—'; }
@@ -252,7 +254,7 @@
         return `<li><div><b>${esc(d.semester)} · ${esc(d.academicYear)}</b> <span class="badge ${past ? 'badge-draft' : 'badge-pending'}">${past ? 'Passed' : 'Upcoming'}</span><br>
           <span class="t-muted">Due ${esc(dueText(d.dueDate))} · ${esc(dept)}${d.note ? ` · ${esc(d.note)}` : ''}</span></div>
           <div class="row-actions"><button class="icon-btn" title="Edit" data-edit="${esc(d.id)}"><i data-lucide="pencil" class="svg-icon"></i></button>
-          <button class="icon-btn" title="Remove" data-del="${esc(d.id)}"><i data-lucide="trash-2" class="svg-icon"></i></button></div></li>`;
+          ${setsDeadlines ? `<button class="icon-btn" title="Remove" data-del="${esc(d.id)}"><i data-lucide="trash-2" class="svg-icon"></i></button>` : ''}</div></li>`;
       }).join('');
       if (window.lucide) lucide.createIcons();
       ul.querySelectorAll('[data-edit]').forEach((b) => b.addEventListener('click', () => {
@@ -299,7 +301,11 @@
 
     (async function init() {
       if (!session || role === 'faculty') return;
-      if (role !== 'chair') document.getElementById('btn-remind').style.display = '';
+      if (setsDeadlines) document.getElementById('btn-remind').style.display = '';
+      if (!setsDeadlines) {
+        document.getElementById('deadline-form').style.display = 'none';
+        document.querySelector('#deadline-card .section-sub').textContent = 'Deadlines are set by the Dean. Faculty are reminded 7, 3 and 1 day(s) before each one.';
+      }
       departments = await fetch('/api/public/departments').then((r) => r.json()).catch(() => []);
       if (university) {
         const opts = '<option value="">All colleges</option>' + departments.map((d) => `<option value="${esc(d.id)}">${esc(d.name)}</option>`).join('');
