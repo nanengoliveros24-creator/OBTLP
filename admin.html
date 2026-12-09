@@ -630,7 +630,16 @@
     const startTab = startParams.get('tab');
     setFilter(startTab && TAB_TITLE[startTab] ? startTab : activeFilter);
     if (startParams.get('view') === 'faculty') showTab('faculty');
-    loadAll();
+    // Opened from a notification (admin.html?open=<id>): show that OBTLP.
+    const openId = startParams.get('open');
+    loadAll().then(() => {
+      const item = openId && allItems.find((it) => it.p.id === openId);
+      if (!item) return;
+      if (item.bucket !== activeFilter) setFilter(item.bucket);
+      selectForReview(openId);
+      const panel = document.getElementById('active-title');
+      if (panel) panel.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
   </script>
 </body>
 </html>

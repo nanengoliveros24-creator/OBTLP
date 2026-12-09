@@ -507,10 +507,13 @@
       .join('');
 
     list.querySelectorAll('li[data-id]').forEach((li) => {
+      // Clicking a notification marks it read and opens the OBTLP it is
+      // about: reviewers land on it in the review page, faculty on its preview.
       li.addEventListener('click', async () => {
         const id = li.dataset.id;
         const n = notificationsCache.find((x) => x.id === id);
-        if (n && !n.read) {
+        if (!n) return;
+        if (!n.read) {
           try {
             await api.markNotificationRead(id);
             n.read = true;
@@ -519,6 +522,13 @@
           } catch (err) {
             notifyError(err);
           }
+        }
+        if (n.portfolioId) {
+          const s = (api.getSession && api.getSession()) || {};
+          const staff = window.OBTLP_ROLES && window.OBTLP_ROLES.isStaff(s.role);
+          window.location.href = staff
+            ? `admin.html?open=${encodeURIComponent(n.portfolioId)}`
+            : `portfolio-preview.html?id=${encodeURIComponent(n.portfolioId)}`;
         }
       });
     });
