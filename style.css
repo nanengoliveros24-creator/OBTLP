@@ -1212,3 +1212,6 @@ table.data tbody tr { transition: background-color .12s ease; }
 /* Login */
 .login-wordmark { font-weight: 800; letter-spacing: -0.02em; }
 .input.input-sm, .select.input-sm { min-height: 2.1rem; }
+
+/* Section opened from a notification link (e.g. reports.html#deadline-card). */
+.hash-flash { outline: 2px solid var(--primary); outline-offset: 4px; transition: outline-color 0.6s; }

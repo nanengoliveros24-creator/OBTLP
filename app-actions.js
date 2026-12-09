@@ -523,12 +523,18 @@
             notifyError(err);
           }
         }
+        const s = (api.getSession && api.getSession()) || {};
+        const staff = window.OBTLP_ROLES && window.OBTLP_ROLES.isStaff(s.role);
+        // Same page (only the #section changes): close the panel ourselves.
+        if (n.portfolioId || n.kind === 'deadline' || /deadline/i.test(n.title || '')) closePanel();
         if (n.portfolioId) {
-          const s = (api.getSession && api.getSession()) || {};
-          const staff = window.OBTLP_ROLES && window.OBTLP_ROLES.isStaff(s.role);
           window.location.href = staff
             ? `admin.html?open=${encodeURIComponent(n.portfolioId)}`
             : `portfolio-preview.html?id=${encodeURIComponent(n.portfolioId)}`;
+        } else if (n.kind === 'deadline' || /deadline/i.test(n.title || '')) {
+          // Deadlines: the list on Reports (staff) or the banner on the
+          // faculty dashboard.
+          window.location.href = staff ? 'reports.html#deadline-card' : 'dashboard.html#deadline-banner';
         }
       });
     });
@@ -798,6 +804,29 @@
   }
 
   // Expose small shared helpers other inline page scripts can reuse.
+  // Pages fill in after loading, so a link like reports.html#deadline-card
+  // (from a notification) scrolls there once the content is in, and the
+  // section is briefly highlighted.
+  function revealHash() {
+    const id = (window.location.hash || '').slice(1);
+    if (!id) return;
+    let tries = 0;
+    const tick = () => {
+      const el = document.getElementById(id);
+      if (el && el.offsetParent !== null) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        el.classList.add('hash-flash');
+        setTimeout(() => el.classList.remove('hash-flash'), 2200);
+      } else if (tries++ < 20) {
+        setTimeout(tick, 150);
+      }
+    };
+    setTimeout(tick, 300);
+  }
+  window.addEventListener('hashchange', revealHash);
+  if (document.readyState === 'complete') revealHash();
+  else window.addEventListener('load', revealHash);
+
   window.__OBTLP_UI__ = { notify, notifyError, buildPdfFilename, downloadPdf, escHtml };
 
   // Accounts with a password older than the strong-password rule see a

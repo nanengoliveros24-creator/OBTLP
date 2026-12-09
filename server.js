@@ -104,7 +104,9 @@ function pushAudit(db, entry) {
   db.auditLogs = db.auditLogs.slice(0, 500);
 }
 
-function pushNotification(db, { userId, role, departmentId, title, message, portfolioId }) {
+// kind: what the notification is about when it is not one OBTLP
+// ('deadline'), so the bell can open the right page.
+function pushNotification(db, { userId, role, departmentId, title, message, portfolioId, kind }) {
   if (!db.notifications) db.notifications = [];
   db.notifications.unshift({
     id: store.nextId('note'),
@@ -114,6 +116,7 @@ function pushNotification(db, { userId, role, departmentId, title, message, port
     title,
     message,
     portfolioId: portfolioId || null,
+    kind: kind || (portfolioId ? 'obtlp' : null),
     read: false,
     createdAt: store.nowIso()
   });
@@ -934,7 +937,7 @@ function runDeadlineSweep(db, now) {
         ? `was due on ${fmtDue(d)}`
         : `is due on ${fmtDue(d)} (${bucket === '1' ? 'tomorrow or today' : `in ${bucket} days or less`})`;
       const message = `Your OBTLP for ${term} ${when}. ${what}`;
-      pushNotification(db, { userId: u.id, title, message, portfolioId: null });
+      pushNotification(db, { userId: u.id, title, message, portfolioId: null, kind: 'deadline' });
       sent++;
       if (bucket !== '7') {
         const job = accountNotice(u, `${title}: ${term}`, [message, 'Sign in to the OBTLP Generator System to finish and submit it.']);
@@ -2568,7 +2571,8 @@ const routes = {
         userId: u.id,
         title: isNew ? 'New OBTLP Deadline' : 'OBTLP Deadline Changed',
         message: `OBTLPs for ${term} are due on ${fmtDue(d)}.${d.note ? ` ${d.note}` : ''}`,
-        portfolioId: null
+        portfolioId: null,
+        kind: 'deadline'
       }));
       pushAudit(db, { actor: ctx.user.id, action: 'deadline', portfolioId: null, detail: `Set the OBTLP deadline for ${term}${dept ? ` (${dept.name})` : ' (all colleges)'} to ${dueDate}` });
       return { status: isNew ? 201 : 200, data: Object.assign({}, d, { reminded: undefined }) };
