@@ -1,27 +1,47 @@
 /*
-  Outbound email for sign-in verification codes (email OTP / MFA).
+  Outbound email: sign-in verification codes (email OTP / MFA) and short
+  account notices.
 
-  Sends through Brevo's HTTPS email API instead of SMTP. Render's free
-  instances can't reliably make outbound SMTP connections (Gmail SMTP on
-  port 465/587), while an HTTPS API call always works. Brevo's free plan
-  allows 300 emails/day and lets you send from a verified Gmail address,
-  so the codes arrive in each user's Gmail inbox.
+  Sends through HTTPS email APIs instead of SMTP (Render's free instances
+  can't reliably make outbound SMTP connections).
+
+  Two services, so one outage doesn't lock everyone out:
+    1. Brevo   (main)    — tried twice if the first try fails for a
+                           temporary reason (server error, rate limit,
+                           network problem).
+    2. Mailjet (backup)  — used only when Brevo fails and it is set up.
+  If both fail, sign-in still has backup codes (see server.js).
 
   Configuration (environment variables — set them in Render's dashboard,
   never commit them):
-    BREVO_API_KEY   API key from Brevo → SMTP & API → API Keys
-    MAIL_FROM       the sender address you verified in Brevo (e.g. your Gmail)
-    MAIL_FROM_NAME  optional display name (default "OBTLP Generator System")
+    BREVO_API_KEY       API key from Brevo → SMTP & API → API Keys
+    MAIL_FROM           the sender address (verified in Brevo, and in
+                        Mailjet if you use it)
+    MAIL_FROM_NAME      optional display name (default "OBTLP Generator System")
+    MAILJET_API_KEY     optional backup service: Mailjet → Account settings
+    MAILJET_SECRET_KEY    → API Key Management (both values)
 
-  Local development without Brevo:
+  Local development without email:
     MFA_DEV_LOG=1   print the code in the server console instead of emailing
                     it (never set this on Render)
 */
 
-const BREVO_URL = 'https://api.brevo.com/v3/smtp/email';
+// The URLs can be pointed elsewhere only for tests.
+const BREVO_URL = process.env.BREVO_API_URL || 'https://api.brevo.com/v3/smtp/email';
+const MAILJET_URL = process.env.MAILJET_API_URL || 'https://api.mailjet.com/v3.1/send';
+const RETRY_DELAY_MS = Number(process.env.MAIL_RETRY_DELAY_MS || 1500);
 
 function brevoConfigured() {
   return !!(process.env.BREVO_API_KEY && process.env.MAIL_FROM);
+}
+
+function mailjetConfigured() {
+  return !!(process.env.MAILJET_API_KEY && process.env.MAILJET_SECRET_KEY && process.env.MAIL_FROM);
+}
+
+// At least one email service is set up.
+function configured() {
+  return brevoConfigured() || mailjetConfigured();
 }
 
 function devLogMode() {
@@ -71,65 +91,100 @@ function noticeEmail(name, subject, lines) {
   return { subject, text, html };
 }
 
-async function sendNoticeEmail(to, name, subject, lines) {
-  if (brevoConfigured()) {
-    return brevoSend(to, name, noticeEmail(name, subject, lines));
-  }
-  if (devLogMode()) {
-    console.log(`[mailer] (MFA_DEV_LOG) notice to ${to}: ${subject}`);
-    return;
-  }
+
+function senderName() {
+  return process.env.MAIL_FROM_NAME || 'OBTLP Generator System';
 }
 
-async function brevoSend(to, name, { subject, text, html }) {
-  const res = await fetch(BREVO_URL, {
-    method: 'POST',
-    headers: {
-      'api-key': process.env.BREVO_API_KEY,
-      'content-type': 'application/json',
-      accept: 'application/json'
-    },
-    body: JSON.stringify({
-      sender: { email: process.env.MAIL_FROM, name: process.env.MAIL_FROM_NAME || 'OBTLP Generator System' },
-      to: [{ email: to, name: name || to }],
-      subject,
-      textContent: text,
-      htmlContent: html
-    })
-  });
-  if (!res.ok) {
-    let detail = '';
-    try { detail = await res.text(); } catch (e) { /* ignore */ }
-    console.error(`[mailer] Brevo rejected the email (${res.status}): ${detail}`);
-    throw { status: 502, message: 'We could not send the email right now. Please try again in a moment.' };
-  }
-}
-
-async function sendOtpEmail(to, name, code, minutes) {
-  if (brevoConfigured()) {
-    const { subject, text, html } = otpEmail(name, code, minutes);
-    const res = await fetch(BREVO_URL, {
+// Each service returns the fetch Response; ok / status decide what's next.
+const PROVIDERS = [
+  {
+    name: 'Brevo',
+    ready: brevoConfigured,
+    send: (to, name, { subject, text, html }) => fetch(BREVO_URL, {
       method: 'POST',
-      headers: {
-        'api-key': process.env.BREVO_API_KEY,
-        'content-type': 'application/json',
-        accept: 'application/json'
-      },
+      headers: { 'api-key': process.env.BREVO_API_KEY, 'content-type': 'application/json', accept: 'application/json' },
       body: JSON.stringify({
-        sender: { email: process.env.MAIL_FROM, name: process.env.MAIL_FROM_NAME || 'OBTLP Generator System' },
+        sender: { email: process.env.MAIL_FROM, name: senderName() },
         to: [{ email: to, name: name || to }],
         subject,
         textContent: text,
         htmlContent: html
       })
-    });
-    if (!res.ok) {
-      let detail = '';
-      try { detail = await res.text(); } catch (e) { /* ignore */ }
-      console.error(`[mailer] Brevo rejected the email (${res.status}): ${detail}`);
-      throw { status: 502, message: 'We could not send the verification email right now. Please try again in a moment.' };
+    })
+  },
+  {
+    name: 'Mailjet',
+    ready: mailjetConfigured,
+    send: (to, name, { subject, text, html }) => fetch(MAILJET_URL, {
+      method: 'POST',
+      headers: {
+        authorization: `Basic ${Buffer.from(`${process.env.MAILJET_API_KEY}:${process.env.MAILJET_SECRET_KEY}`).toString('base64')}`,
+        'content-type': 'application/json',
+        accept: 'application/json'
+      },
+      body: JSON.stringify({
+        Messages: [{
+          From: { Email: process.env.MAIL_FROM, Name: senderName() },
+          To: [{ Email: to, Name: name || to }],
+          Subject: subject,
+          TextPart: text,
+          HTMLPart: html
+        }]
+      })
+    })
+  }
+];
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+// Worth one more try with the same service: its server or the network
+// had a moment. A 4xx (bad key, unverified sender) won't fix itself.
+const temporary = (status) => status === 0 || status === 429 || status >= 500;
+
+async function attempt(provider, to, name, content) {
+  try {
+    const res = await provider.send(to, name, content);
+    if (res.ok) return { ok: true };
+    let detail = '';
+    try { detail = await res.text(); } catch (e) { /* ignore */ }
+    console.error(`[mailer] ${provider.name} rejected the email (${res.status}): ${detail}`);
+    return { ok: false, status: res.status };
+  } catch (err) {
+    console.error(`[mailer] ${provider.name} could not be reached: ${err && err.message ? err.message : err}`);
+    return { ok: false, status: 0 };
+  }
+}
+
+// Tries Brevo (twice on a temporary failure), then Mailjet. Throws a 502
+// only when every configured service failed.
+async function deliver(to, name, content, failMessage) {
+  const ready = PROVIDERS.filter((p) => p.ready());
+  for (const provider of ready) {
+    let r = await attempt(provider, to, name, content);
+    if (!r.ok && temporary(r.status)) {
+      await sleep(RETRY_DELAY_MS);
+      r = await attempt(provider, to, name, content);
     }
-    return;
+    if (r.ok) {
+      if (provider !== ready[0]) console.warn(`[mailer] sent through the backup service (${provider.name})`);
+      return;
+    }
+  }
+  throw { status: 502, message: failMessage };
+}
+
+async function sendNoticeEmail(to, name, subject, lines) {
+  if (configured()) {
+    return deliver(to, name, noticeEmail(name, subject, lines), 'We could not send the email right now. Please try again in a moment.');
+  }
+  if (devLogMode()) {
+    console.log(`[mailer] (MFA_DEV_LOG) notice to ${to}: ${subject}`);
+  }
+}
+
+async function sendOtpEmail(to, name, code, minutes) {
+  if (configured()) {
+    return deliver(to, name, otpEmail(name, code, minutes), 'We could not send the verification email right now. Please try again in a moment.');
   }
   if (devLogMode()) {
     console.log(`[mailer] (MFA_DEV_LOG) sign-in code for ${to}: ${code}`);
@@ -138,4 +193,4 @@ async function sendOtpEmail(to, name, code, minutes) {
   throw { status: 503, message: 'Email delivery is not configured on the server.' };
 }
 
-module.exports = { sendOtpEmail, sendNoticeEmail, brevoConfigured, devLogMode };
+module.exports = { sendOtpEmail, sendNoticeEmail, configured, brevoConfigured, mailjetConfigured, devLogMode, PROVIDERS };

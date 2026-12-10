@@ -255,7 +255,63 @@ function stripPassword(u) {
   // Trusted-device secrets never leave the server; only how many there are.
   copy.trustedDeviceCount = activeTrustedDevices(u).length;
   delete copy.trustedDevices;
+  // Backup sign-in codes: only how many are left.
+  copy.backupCodesLeft = unusedBackupCodes(u).length;
+  delete copy.backupCodes;
   return copy;
+}
+
+// ---------- Backup sign-in codes ----------
+// If the sign-in code can't be emailed (e.g. the email service is down),
+// a user can sign in with one of 10 one-time backup codes they generated
+// earlier in Profile. Only hashes are stored; each code works once.
+const BACKUP_CODE_COUNT = 10;
+const BACKUP_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; // no 0/O, 1/I/L
+function normalizeBackupCode(code) {
+  return String(code || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+}
+function hashBackupCode(userId, code) {
+  return crypto.createHash('sha256').update(`backup:${userId}:${normalizeBackupCode(code)}`).digest('hex');
+}
+function unusedBackupCodes(u) {
+  return ((u && u.backupCodes) || []).filter((c) => !c.usedAt);
+}
+function makeBackupCodes(user) {
+  const codes = [];
+  while (codes.length < BACKUP_CODE_COUNT) {
+    let raw = '';
+    for (let i = 0; i < 8; i++) raw += BACKUP_ALPHABET[crypto.randomInt(BACKUP_ALPHABET.length)];
+    const shown = `${raw.slice(0, 4)}-${raw.slice(4)}`;
+    if (!codes.includes(shown)) codes.push(shown);
+  }
+  user.backupCodes = codes.map((c) => ({ hash: hashBackupCode(user.id, c) }));
+  user.backupCodesCreatedAt = store.nowIso();
+  return codes;
+}
+// Marks a matching unused code as used and returns true.
+function useBackupCode(user, code) {
+  const want = Buffer.from(hashBackupCode(user.id, code), 'hex');
+  const hit = unusedBackupCodes(user).find((c) => {
+    const have = Buffer.from(String(c.hash || ''), 'hex');
+    return have.length === want.length && crypto.timingSafeEqual(have, want);
+  });
+  if (!hit) return false;
+  hit.usedAt = store.nowIso();
+  return true;
+}
+
+// Emails a sign-in code after the write is saved; if every email service
+// fails, the sign-in attempt stays open (so a backup code can be used)
+// and the page is told the email didn't go out.
+function softSend(send, data) {
+  return async () => {
+    try {
+      await send();
+    } catch (err) {
+      data.emailFailed = true;
+      data.emailError = 'We could not email your sign-in code right now. Enter one of your backup codes, or try "Resend code" in a minute.';
+    }
+  };
 }
 
 // ---------- "Trust this device" (skip the emailed code for 30 days) ----------
@@ -329,7 +385,7 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 function mfaActive() {
   if (process.env.MFA_DISABLED === '1') return false;
-  return mailer.brevoConfigured() || mailer.devLogMode();
+  return mailer.configured() || mailer.devLogMode();
 }
 
 function isEmail(v) {
@@ -460,7 +516,7 @@ function assertNotProtected(target, ctx, what) {
 // (local dev / tests) — then it's just skipped.
 function accountNotice(user, subject, lines) {
   const to = userEmail(user);
-  if (!to || (!mailer.brevoConfigured() && !mailer.devLogMode())) return null;
+  if (!to || (!mailer.configured() && !mailer.devLogMode())) return null;
   return () => mailer.sendNoticeEmail(to, user.name, subject, lines)
     .catch((e) => console.error('[mailer] notice not sent:', (e && e.message) || e));
 }
@@ -1192,11 +1248,8 @@ const routes = {
         return { status: 200, data: { emailRequired: true, challengeId: challenge.id } };
       }
       const send = issueOtp(challenge, user);
-      return {
-        status: 200,
-        data: { mfaRequired: true, challengeId: challenge.id, maskedEmail: maskEmail(challenge.email) },
-        afterCommit: send
-      };
+      const data = { mfaRequired: true, challengeId: challenge.id, maskedEmail: maskEmail(challenge.email), hasBackupCodes: unusedBackupCodes(user).length > 0 };
+      return { status: 200, data, afterCommit: softSend(send, data) };
     }
   },
 
@@ -1219,11 +1272,8 @@ const routes = {
       challenge.email = email;
       challenge.pendingEmail = true;
       const send = issueOtp(challenge, user);
-      return {
-        status: 200,
-        data: { mfaRequired: true, challengeId: challenge.id, maskedEmail: maskEmail(email) },
-        afterCommit: send
-      };
+      const data = { mfaRequired: true, challengeId: challenge.id, maskedEmail: maskEmail(email), hasBackupCodes: unusedBackupCodes(user).length > 0 };
+      return { status: 200, data, afterCommit: softSend(send, data) };
     }
   },
 
@@ -1231,15 +1281,25 @@ const routes = {
     auth: false,
     handler: (db, ctx, query, body, params, req) => {
       const challenge = findChallenge(db, body.challengeId);
+      // An 8-character code (XXXX-XXXX) is a backup code, not the emailed one.
+      const backup = normalizeBackupCode(body.code);
+      const isBackup = backup.length === 8;
       const code = String(body.code || '').replace(/\D/g, '');
-      if (!challenge.codeHash) throw { status: 400, message: 'Please request a verification code first.' };
-      if (new Date(challenge.codeExpiresAt).getTime() < Date.now()) {
-        throw { status: 400, message: 'This code has expired. Tap "Resend code" to get a new one.' };
+      const owner = (db.users || []).find((u) => u.id === challenge.userId);
+      let ok;
+      if (isBackup) {
+        // Backup codes are for accounts that already have an email on file.
+        ok = !!owner && !challenge.pendingEmail && useBackupCode(owner, backup);
+      } else {
+        if (!challenge.codeHash) throw { status: 400, message: 'Please request a verification code first.' };
+        if (new Date(challenge.codeExpiresAt).getTime() < Date.now()) {
+          throw { status: 400, message: 'This code has expired. Tap "Resend code" to get a new one.' };
+        }
+        ok = code.length === 6 && crypto.timingSafeEqual(
+          Buffer.from(hashOtp(challenge.id, code), 'hex'),
+          Buffer.from(challenge.codeHash, 'hex')
+        );
       }
-      const ok = code.length === 6 && crypto.timingSafeEqual(
-        Buffer.from(hashOtp(challenge.id, code), 'hex'),
-        Buffer.from(challenge.codeHash, 'hex')
-      );
       if (!ok) {
         challenge.attempts = (challenge.attempts || 0) + 1;
         if (challenge.attempts >= OTP_MAX_ATTEMPTS) {
@@ -1249,7 +1309,8 @@ const routes = {
           return { status: 400, data: { error: 'Too many incorrect codes. Please sign in again.', restart: true } };
         }
         const left = OTP_MAX_ATTEMPTS - challenge.attempts;
-        return { status: 400, data: { error: `Incorrect code. ${left} attempt${left === 1 ? '' : 's'} left.` } };
+        const what = isBackup ? 'Incorrect or already used backup code.' : 'Incorrect code.';
+        return { status: 400, data: { error: `${what} ${left} attempt${left === 1 ? '' : 's'} left.` } };
       }
       const user = (db.users || []).find((u) => u.id === challenge.userId);
       db.mfaChallenges = db.mfaChallenges.filter((c) => c.id !== challenge.id);
@@ -1257,6 +1318,11 @@ const routes = {
       if (challenge.pendingEmail) user.email = challenge.email;
       const deviceToken = body.trustDevice === true ? trustDevice(user, req) : null;
       const res = startSession(db, user);
+      if (isBackup) {
+        const left = unusedBackupCodes(user).length;
+        res.data.backupCodesLeft = left;
+        pushAudit(db, { actor: user.id, action: 'login', portfolioId: null, detail: `${user.name} signed in with a backup code (${left} left)` });
+      }
       if (deviceToken) {
         res.data.deviceToken = deviceToken;
         res.data.trustedDays = Math.round(TRUST_TTL_MS / 86400000);
@@ -1279,7 +1345,8 @@ const routes = {
       const wait = OTP_RESEND_COOLDOWN_MS - (Date.now() - new Date(challenge.lastSentAt || 0).getTime());
       if (wait > 0) throw { status: 429, message: `Please wait ${Math.ceil(wait / 1000)} seconds before requesting a new code.` };
       const send = issueOtp(challenge, user);
-      return { status: 200, data: { ok: true, maskedEmail: maskEmail(challenge.email) }, afterCommit: send };
+      const data = { ok: true, maskedEmail: maskEmail(challenge.email) };
+      return { status: 200, data, afterCommit: softSend(send, data) };
     }
   },
 
@@ -1353,6 +1420,24 @@ const routes = {
       forgetTrustedDevices(ctx.user);
       pushAudit(db, { actor: ctx.user.id, action: 'user-update', portfolioId: null, detail: `${ctx.user.username} forgot ${n} trusted device${n === 1 ? '' : 's'}` });
       return { status: 200, data: { ok: true, removed: n } };
+    }
+  },
+
+  // ---- backup sign-in codes (own account) ----
+  'GET /api/me/backup-codes': {
+    auth: true,
+    handler: (db, ctx) => ({
+      status: 200,
+      data: { left: unusedBackupCodes(ctx.user).length, total: (ctx.user.backupCodes || []).length, createdAt: ctx.user.backupCodesCreatedAt || null }
+    })
+  },
+  // Makes 10 new codes (the old ones stop working) and shows them once.
+  'POST /api/me/backup-codes': {
+    auth: true,
+    handler: (db, ctx) => {
+      const codes = makeBackupCodes(ctx.user);
+      pushAudit(db, { actor: ctx.user.id, action: 'user-update', portfolioId: null, detail: `${ctx.user.username} made new backup sign-in codes` });
+      return { status: 200, data: { codes, createdAt: ctx.user.backupCodesCreatedAt } };
     }
   },
 
@@ -2487,7 +2572,7 @@ const routes = {
       });
       return {
         status: 200,
-        data: { ok: true, emailed: !!userEmail(removed) && (mailer.brevoConfigured() || mailer.devLogMode()) },
+        data: { ok: true, emailed: !!userEmail(removed) && (mailer.configured() || mailer.devLogMode()) },
         afterCommit: accountNotice(removed, 'Your OBTLP account was removed', [
           `Your OBTLP Generator System account (${removed.username}) was removed by ${ctx.user.name} (${ROLE_LABEL[ctx.user.role]}) on ${new Date().toLocaleString('en-PH', { timeZone: 'Asia/Manila' })}.`,
           'You can no longer sign in with it.',
@@ -2850,7 +2935,7 @@ const routes = {
       delete copy.sessions;
       delete copy.mfaChallenges;
       delete copy.resetChallenges;
-      (copy.users || []).forEach((u) => { delete u.trustedDevices; });
+      (copy.users || []).forEach((u) => { delete u.trustedDevices; delete u.backupCodes; delete u.backupCodesCreatedAt; });
       const backup = {
         format: 'obtlp-backup',
         version: 1,

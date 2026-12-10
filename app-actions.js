@@ -824,6 +824,22 @@
     setTimeout(tick, 300);
   }
   window.addEventListener('hashchange', revealHash);
+
+  // After signing in with no (or few) backup sign-in codes left.
+  function backupCodeReminder() {
+    let left = null;
+    try { left = sessionStorage.getItem('obtlp_backup_left'); sessionStorage.removeItem('obtlp_backup_left'); } catch (e) { /* ignore */ }
+    if (left === null) return;
+    const n = Number(left);
+    setTimeout(() => notify(
+      n === 0 ? 'Get Backup Sign-in Codes' : 'Backup Codes Running Low',
+      n === 0
+        ? 'In case the sign-in code can\'t be emailed, save backup codes from Profile → Backup Sign-in Codes.'
+        : `Only ${n} backup code${n === 1 ? '' : 's'} left. Make new ones in Profile → Backup Sign-in Codes.`
+    ), 1200);
+  }
+  if (document.readyState === 'complete') backupCodeReminder();
+  else window.addEventListener('load', backupCodeReminder);
   if (document.readyState === 'complete') revealHash();
   else window.addEventListener('load', revealHash);
 

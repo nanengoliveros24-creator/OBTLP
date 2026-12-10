@@ -176,6 +176,8 @@
     clearDeviceToken,
     getTrustedDevices: () => req('/api/me/trusted-devices'),
     forgetTrustedDevices: () => req('/api/me/trusted-devices', { method: 'DELETE' }),
+    getBackupCodes: () => req('/api/me/backup-codes'),
+    makeBackupCodes: () => req('/api/me/backup-codes', { method: 'POST' }),
     loginResend: (challengeId) => req('/api/login/resend', { method: 'POST', body: JSON.stringify({ challengeId }) }),
     register: (body) => req('/api/register', { method: 'POST', body: JSON.stringify(body) }),
     setup: (body) => req('/api/setup', { method: 'POST', body: JSON.stringify(body) }),

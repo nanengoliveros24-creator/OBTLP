@@ -114,9 +114,10 @@
             <label class="field-label" for="otp-code">Verification code</label>
             <div class="input-with-icon">
               <i data-lucide="key-round" class="svg-icon"></i>
-              <input class="input" id="otp-code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="123456" style="letter-spacing:0.3em;font-weight:600;" />
+              <input class="input" id="otp-code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="9" placeholder="123456" style="letter-spacing:0.3em;font-weight:600;" />
             </div>
-            <p class="field-hint">The code expires in 5 minutes. Check your Spam or Promotions folder if you don't see it.</p>
+            <p class="field-hint" id="otp-hint">The code expires in 5 minutes. Check your Spam or Promotions folder if you don't see it.</p>
+            <p class="field-hint"><a href="#" class="link-primary" id="otp-use-backup">No email? Use a backup code</a></p>
           </div>
           <label class="trust-row" for="otp-trust">
             <input type="checkbox" id="otp-trust" checked />
@@ -311,15 +312,34 @@
       }, 1000);
     }
 
-    function showCodeEntry(maskedEmail) {
-      document.getElementById('otp-title').textContent = 'Check your email';
-      document.getElementById('otp-lede').textContent = `We sent a 6-digit code to ${maskedEmail}. Enter it below to finish signing in.`;
+    // The code box takes the 6-digit emailed code or an 8-character backup
+    // code (XXXX-XXXX, from Profile → Backup Sign-in Codes).
+    let backupMode = false;
+    function setBackupMode(on) {
+      backupMode = on;
+      const input = document.getElementById('otp-code');
+      input.value = '';
+      input.placeholder = on ? 'ABCD-EF23' : '123456';
+      input.inputMode = on ? 'text' : 'numeric';
+      input.autocomplete = on ? 'off' : 'one-time-code';
+      document.getElementById('otp-hint').textContent = on
+        ? 'Type one of the 10 backup codes you saved from Profile. Each code works once.'
+        : 'The code expires in 5 minutes. Check your Spam or Promotions folder if you don\'t see it.';
+      document.getElementById('otp-use-backup').textContent = on ? 'Use the emailed code instead' : 'No email? Use a backup code';
+      input.focus();
+    }
+    document.getElementById('otp-use-backup').addEventListener('click', (e) => { e.preventDefault(); hideError(otpError); setBackupMode(!backupMode); });
+
+    function showCodeEntry(maskedEmail, emailFailed) {
+      document.getElementById('otp-title').textContent = emailFailed ? 'Email not sent' : 'Check your email';
+      document.getElementById('otp-lede').textContent = emailFailed
+        ? `We couldn't email a code to ${maskedEmail} right now. Enter one of your backup codes, or tap "Resend code" in a minute.`
+        : `We sent a 6-digit code to ${maskedEmail}. Enter it below to finish signing in.`;
       otpEmailForm.style.display = 'none';
       otpCodeForm.style.display = '';
       hideError(otpError);
       otpNotice.style.display = 'none';
-      document.getElementById('otp-code').value = '';
-      document.getElementById('otp-code').focus();
+      setBackupMode(!!emailFailed);
       startResendCooldown(60);
     }
 
@@ -335,7 +355,7 @@
         hideError(otpEmailError);
         document.getElementById('otp-email').focus();
       } else {
-        showCodeEntry(result.maskedEmail);
+        showCodeEntry(result.maskedEmail, result.emailFailed);
       }
       if (window.lucide) lucide.createIcons();
     }
@@ -364,6 +384,7 @@
       btn.textContent = 'Sending…';
       try {
         const result = await api.loginEmail(challengeId, email);
+        if (result.emailFailed) throw new Error('We could not email a code right now. Please try again in a minute.');
         showCodeEntry(result.maskedEmail);
       } catch (err) {
         if (/expired/i.test(err.message || '')) return backToLogin(err.message);
@@ -375,7 +396,9 @@
     });
 
     document.getElementById('otp-code').addEventListener('input', (e) => {
-      e.target.value = e.target.value.replace(/\D/g, '').slice(0, 6);
+      e.target.value = backupMode
+        ? e.target.value.toUpperCase().replace(/[^A-Z0-9-]/g, '').slice(0, 9)
+        : e.target.value.replace(/\D/g, '').slice(0, 6);
     });
 
     otpCodeForm.addEventListener('submit', async (e) => {
@@ -383,8 +406,8 @@
       hideError(otpError);
       otpNotice.style.display = 'none';
       const code = document.getElementById('otp-code').value.trim();
-      if (code.length !== 6) {
-        showError(otpError, 'Please enter the 6-digit code from your email.');
+      if (backupMode ? code.replace(/-/g, '').length !== 8 : code.length !== 6) {
+        showError(otpError, backupMode ? 'A backup code has 8 characters, like ABCD-EF23.' : 'Please enter the 6-digit code from your email.');
         return;
       }
       const btn = document.getElementById('otp-btn');
@@ -392,8 +415,13 @@
       btn.textContent = 'Verifying…';
       try {
         const trust = document.getElementById('otp-trust').checked;
-        const { token, user, deviceToken } = await api.loginVerify(challengeId, code, trust);
+        const { token, user, deviceToken, backupCodesLeft } = await api.loginVerify(challengeId, code, trust);
         if (deviceToken && loginUsername) api.saveDeviceToken(loginUsername, deviceToken);
+        // No or few backup codes left: a reminder on the next page.
+        const left = typeof backupCodesLeft === 'number' ? backupCodesLeft : user.backupCodesLeft;
+        if (typeof left === 'number' && left <= 3) {
+          try { sessionStorage.setItem('obtlp_backup_left', String(left)); } catch (e) { /* ignore */ }
+        }
         clearInterval(resendTimer);
         api.setSession({ token, userId: user.id, role: user.role, name: user.name, passwordWeak: !!user.passwordWeak });
         redirectForRole(user);
@@ -412,8 +440,14 @@
       resendBtn.disabled = true;
       try {
         const result = await api.loginResend(challengeId);
-        otpNotice.textContent = `A new code was sent to ${result.maskedEmail}.`;
-        otpNotice.style.display = 'block';
+        if (result.emailFailed) {
+          showError(otpError, `Still couldn't email a code to ${result.maskedEmail}. Use a backup code, or try again in a minute.`);
+          if (!backupMode) setBackupMode(true);
+        } else {
+          if (backupMode) setBackupMode(false);
+          otpNotice.textContent = `A new code was sent to ${result.maskedEmail}.`;
+          otpNotice.style.display = 'block';
+        }
         startResendCooldown(60);
       } catch (err) {
         if (/expired|sign in again/i.test(err.message || '')) return backToLogin(err.message);

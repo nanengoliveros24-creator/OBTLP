@@ -100,6 +100,22 @@
         <ul class="device-list" id="device-list"><li class="t-muted">Loading…</li></ul>
         <button type="button" class="btn btn-outline" id="forget-devices-btn" style="display:none;"><i data-lucide="shield-off" class="svg-icon"></i> Forget All Trusted Devices</button>
       </section>
+
+      <!-- Backup sign-in codes: for when the sign-in code can't be emailed. -->
+      <section class="card card-pad" style="margin-top:1.5rem;max-width:44rem;" id="backup-codes-card">
+        <h3 class="card-title" style="margin-bottom:0.25rem;">Backup Sign-in Codes</h3>
+        <p class="section-sub" style="margin-bottom:1rem;">If the sign-in code can't reach your email (for example, the email service is down), type one of these codes instead. Each code works once. Keep them somewhere safe, like a note on your phone or a printed copy.</p>
+        <p class="cell-strong" id="backup-status" style="margin-bottom:1rem;">Loading…</p>
+        <div id="backup-new" style="display:none;margin-bottom:1rem;">
+          <div class="form-success" style="display:block;margin-bottom:0.75rem;">Save these codes now. They won't be shown again, and your old codes no longer work.</div>
+          <ol class="backup-grid" id="backup-list"></ol>
+          <div style="display:flex;gap:0.5rem;flex-wrap:wrap;margin-top:0.75rem;">
+            <button type="button" class="btn btn-outline btn-sm" id="backup-copy"><i data-lucide="copy" class="svg-icon"></i> Copy</button>
+            <button type="button" class="btn btn-outline btn-sm" id="backup-download"><i data-lucide="download" class="svg-icon"></i> Download (.txt)</button>
+          </div>
+        </div>
+        <button type="button" class="btn btn-primary" id="backup-make-btn"><i data-lucide="key-round" class="svg-icon"></i> <span id="backup-make-label">Get Backup Codes</span></button>
+      </section>
     </main>
   </div>
 
@@ -162,7 +178,7 @@
         const me = (state.users || []).find((u) => u.id === session.userId) || {};
         document.getElementById('p-username').value = me.username || '';
         myUsername = me.username || '';
-        // Faculty pick their own college; an administrator's is assigned by IT.
+        // Faculty pick their own college; a Chair's or Dean's is assigned by the VPAA or Dean.
         if (session.role === 'faculty' || (['chair', 'admin'].includes(session.role) && me.departmentId)) {
           const depts = await fetch('/api/public/departments').then((r) => r.json()).catch(() => []);
           const sel = document.getElementById('p-department');
@@ -182,6 +198,7 @@
         ui.notifyError(err);
       }
       loadDevices();
+      loadBackupCodes();
     }
 
     let myUsername = '';
@@ -211,6 +228,49 @@
         list.innerHTML = '<li class="t-muted">Could not load trusted devices.</li>';
       }
     }
+    // ---- backup sign-in codes ----
+    let backupShown = [];
+    async function loadBackupCodes() {
+      try {
+        const r = await api.getBackupCodes();
+        const status = document.getElementById('backup-status');
+        if (!r.total) {
+          status.textContent = 'You have no backup codes yet.';
+          status.className = 't-destructive';
+          document.getElementById('backup-make-label').textContent = 'Get Backup Codes';
+        } else {
+          status.textContent = `${r.left} of ${r.total} codes left · made ${fmtDate(r.createdAt)}`;
+          status.className = r.left <= 2 ? 't-destructive' : 'cell-strong';
+          document.getElementById('backup-make-label').textContent = 'Make New Codes';
+        }
+      } catch (err) {
+        document.getElementById('backup-status').textContent = 'Could not load backup codes.';
+      }
+    }
+    document.getElementById('backup-make-btn').addEventListener('click', async () => {
+      const had = /New/.test(document.getElementById('backup-make-label').textContent);
+      if (had && !confirm('Make 10 new backup codes? Your old codes will stop working.')) return;
+      try {
+        const r = await api.makeBackupCodes();
+        backupShown = r.codes;
+        document.getElementById('backup-list').innerHTML = r.codes.map((c) => `<li><code>${escHtml(c)}</code></li>`).join('');
+        document.getElementById('backup-new').style.display = 'block';
+        loadBackupCodes();
+      } catch (err) { ui.notifyError(err); }
+    });
+    const backupText = () => ['OBTLP Generator System — backup sign-in codes', `Account: ${myUsername}`, 'Each code works once.', '', ...backupShown].join('\n');
+    document.getElementById('backup-copy').addEventListener('click', async () => {
+      try { await navigator.clipboard.writeText(backupText()); ui.notify('Copied', 'Your backup codes are on the clipboard.'); }
+      catch (e) { ui.notifyError({ message: 'Copy failed — select the codes and copy them by hand.' }); }
+    });
+    document.getElementById('backup-download').addEventListener('click', () => {
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([backupText()], { type: 'text/plain' }));
+      a.download = 'obtlp-backup-codes.txt';
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    });
+
     document.getElementById('forget-devices-btn').addEventListener('click', async () => {
       if (!confirm('Forget all trusted devices? Every browser, including this one, will ask for an emailed code at the next sign-in.')) return;
       try {
