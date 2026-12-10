@@ -1215,3 +1215,11 @@ table.data tbody tr { transition: background-color .12s ease; }
 
 /* Section opened from a notification link (e.g. reports.html#deadline-card). */
 .hash-flash { outline: 2px solid var(--primary); outline-offset: 4px; transition: outline-color 0.6s; }
+
+/* User Accounts: search + role filter above the table. */
+.user-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.625rem; padding: 0.875rem 1.25rem; border-bottom: 1px solid var(--border); }
+.user-search { position: relative; flex: 1 1 18rem; max-width: 28rem; }
+.user-search .svg-icon { position: absolute; left: 0.7rem; top: 50%; transform: translateY(-50%); width: 1rem; height: 1rem; color: var(--muted-foreground); pointer-events: none; }
+.user-search .input { width: 100%; padding-left: 2.1rem; }
+.user-toolbar .select { width: auto; min-width: 10rem; }
+.user-count { font-size: 0.8125rem; margin-left: auto; }

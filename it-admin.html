@@ -88,6 +88,17 @@
         </header>
 
         <section class="card" style="overflow:hidden;">
+          <!-- Search: find an account fast, e.g. to reset a forgotten password. -->
+          <div class="user-toolbar">
+            <div class="user-search">
+              <i data-lucide="search" class="svg-icon"></i>
+              <input type="search" class="input" id="user-search" placeholder="Search by name, email, role or college…" aria-label="Search users" autocomplete="off">
+            </div>
+            <select class="input select" id="user-role-filter" aria-label="Filter by role">
+              <option value="">All roles</option>
+            </select>
+            <span class="t-muted user-count" id="user-count"></span>
+          </div>
           <div class="table-wrap">
             <table class="data">
               <thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Department / Program</th><th class="right">Actions</th></tr></thead>
@@ -692,6 +703,27 @@
         return noneLabel;
       }
 
+      // Search and role filter over the loaded rows (no reload needed).
+      function filterUsers() {
+        const words = document.getElementById('user-search').value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+        const role = document.getElementById('user-role-filter').value;
+        const rows = Array.from(document.querySelectorAll('#user-rows [data-user-row]'));
+        let shown = 0;
+        rows.forEach((tr) => {
+          const ok = (!role || tr.dataset.role === role) && words.every((w) => tr.dataset.search.includes(w));
+          tr.style.display = ok ? '' : 'none';
+          if (ok) shown += 1;
+        });
+        const none = document.getElementById('user-no-match');
+        if (none) none.style.display = rows.length && !shown ? '' : 'none';
+        const filtered = words.length || role;
+        document.getElementById('user-count').textContent = rows.length
+          ? (filtered ? `${shown} of ${rows.length} accounts` : `${rows.length} accounts`)
+          : '';
+      }
+      document.getElementById('user-search').addEventListener('input', filterUsers);
+      document.getElementById('user-role-filter').addEventListener('change', filterUsers);
+
       async function loadUsers() {
         const rows = document.getElementById('user-rows');
         try {
@@ -720,8 +752,11 @@
             isMe ? '<span class="badge badge-draft">You</span>' : ''
           ].join(' ');
           const deleteTitle = isMe ? 'You can\'t delete your own account' : locked ? 'The main account can\'t be deleted' : lastIt ? 'The only VPAA account can\'t be deleted' : 'Delete';
+          const college = u.role === 'vpaa' ? 'All colleges' : ((deptCache.find((d) => d.id === u.departmentId) || {}).name || '');
+          const program = (programCache.find((p) => p.id === u.programId) || {}).name || '';
+          const haystack = [u.name, u.username, u.email, roleLabel[u.role], college, program].join(' ').toLowerCase();
           return `
-          <tr>
+          <tr data-user-row data-role="${esc(u.role)}" data-search="${esc(haystack)}">
             <td><div style="display:flex;align-items:center;gap:0.625rem;"><div class="avatar-sec" style="height:2rem;width:2rem;font-size:0.75rem;">${initials(u.name)}</div><span class="cell-strong">${esc(u.name)}</span> ${tags}</div></td>
             <td class="t-muted">${esc(u.username)}</td>
             <td>${roleCell}</td>
@@ -743,8 +778,15 @@
               </div>
             </td>
           </tr>`;
-        }).join('');
+        }).join('') + '<tr id="user-no-match" style="display:none;"><td colspan="5" class="t-muted" style="padding:1.5rem;">No account matches your search.</td></tr>';
         if (window.lucide) lucide.createIcons();
+        // Role filter lists only the roles present.
+        const roleFilter = document.getElementById('user-role-filter');
+        const keepRole = roleFilter.value;
+        const presentRoles = Object.keys(roleLabel).filter((r) => usersCache.some((u) => u.role === r));
+        roleFilter.innerHTML = '<option value="">All roles</option>' + presentRoles.map((r) => `<option value="${r}">${roleLabel[r]}</option>`).join('');
+        roleFilter.value = presentRoles.includes(keepRole) ? keepRole : '';
+        filterUsers();
 
         rows.querySelectorAll('[data-delete]').forEach((btn) => {
           btn.addEventListener('click', () => openDeleteModal(btn.dataset.delete));
