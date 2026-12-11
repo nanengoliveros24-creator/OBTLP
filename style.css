@@ -1236,3 +1236,10 @@ table.data tbody tr { transition: background-color .12s ease; }
 .cur-curr-actions { display: flex; gap: 0.5rem; }
 #curr-note { flex-basis: 100%; }
 .cur-none #add-form, .cur-none #plan-actions { display: none !important; }
+
+/* Show / hide password button (added by theme.js). */
+.pw-wrap { position: relative; display: block; }
+.has-pw-toggle .input { padding-right: 2.75rem; }
+.pw-toggle { position: absolute; right: 0.4rem; top: 50%; transform: translateY(-50%); display: inline-flex; align-items: center; justify-content: center; width: 2rem; height: 2rem; border: 0; border-radius: 0.375rem; background: transparent; color: var(--muted-foreground); cursor: pointer; }
+.pw-toggle:hover { color: var(--foreground); background: var(--muted); }
+.pw-toggle:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
