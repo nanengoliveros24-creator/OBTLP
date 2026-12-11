@@ -1227,3 +1227,6 @@ table.data tbody tr { transition: background-color .12s ease; }
 /* Profile → Backup sign-in codes */
 .backup-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.5rem 1.5rem; padding-left: 1.5rem; margin: 0; }
 .backup-grid code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 1rem; font-weight: 600; letter-spacing: 0.08em; }
+
+/* Loading icon (e.g. the OBTLP preview while it loads). */
+.svg-icon.spin, svg.spin { animation: spin 1s linear infinite; }

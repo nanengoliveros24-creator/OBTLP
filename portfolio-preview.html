@@ -48,18 +48,17 @@
           <p class="page-subtitle" id="page-subtitle">Review the final document before submitting it for institutional review.</p>
         </div>
         <div class="header-actions">
-          <button class="btn btn-outline" data-action="download-pdf"><i data-lucide="download" class="svg-icon"></i> Download PDF</button>
+          <button class="btn btn-outline" data-action="download-pdf" id="pdf-btn" style="display:none;"><i data-lucide="download" class="svg-icon"></i> Download PDF</button>
           <a href="admin.html" id="back-link" class="btn btn-outline" style="display:none;"><i data-lucide="arrow-left" class="svg-icon"></i> Back to Review Queue</a>
           <a href="#" id="compare-link" class="btn btn-outline" style="display:none;"><i data-lucide="git-compare" class="svg-icon"></i> Compare</a>
-          <a href="portfolio-new.html" id="edit-link" class="btn btn-outline"><i data-lucide="pencil" class="svg-icon"></i> Edit</a>
-          <button class="btn btn-primary" data-action="submit-for-review" id="submit-btn"><i data-lucide="send" class="svg-icon"></i> Submit for Review</button>
+          <a href="portfolio-new.html" id="edit-link" class="btn btn-outline" style="display:none;"><i data-lucide="pencil" class="svg-icon"></i> Edit</a>
+          <button class="btn btn-primary" data-action="submit-for-review" id="submit-btn" style="display:none;"><i data-lucide="send" class="svg-icon"></i> Submit for Review</button>
         </div>
       </header>
 
       <div id="picker" class="card card-pad empty-state">
-        <i data-lucide="folder-open" class="svg-icon"></i>
-        <p>No OBTLP selected.</p>
-        <a href="dashboard.html" class="btn btn-outline btn-sm">Go to Dashboard</a>
+        <i data-lucide="loader" class="svg-icon spin"></i>
+        <p>Loading OBTLP…</p>
       </div>
 
       <div id="content" style="display:none;">
@@ -229,7 +228,16 @@
       const roleEl = document.querySelector('.sidebar .user-role');
       if (roleEl) roleEl.textContent = R.label(session.role) || 'Faculty';
 
-      if (!portfolioId) return; // picker empty-state stays visible
+      const picker = document.getElementById('picker');
+      if (!portfolioId) {
+        picker.innerHTML = `<i data-lucide="folder-open" class="svg-icon"></i><p>No OBTLP selected.</p><a href="${R.home(session.role)}" class="btn btn-outline btn-sm">Go back</a>`;
+        if (window.lucide) lucide.createIcons();
+        return;
+      }
+      // Shown only if loading takes long (e.g. the server is waking up).
+      const slowTimer = setTimeout(() => {
+        if (picker.style.display !== 'none') picker.querySelector('p').textContent = 'Loading OBTLP… the server may be waking up, this can take up to a minute.';
+      }, 6000);
 
       function fmtSize(bytes) {
         if (bytes < 1024) return `${bytes} B`;
@@ -256,9 +264,15 @@
           api.getOrgProfile()
         ]);
         const p = (state.portfolios || []).find((x) => x.id === portfolioId);
+        clearTimeout(slowTimer);
         if (!p) {
-          document.getElementById('picker').innerHTML = '<p>OBTLP not found, or you do not have access to it.</p>';
+          picker.innerHTML = '<p>OBTLP not found, or you do not have access to it.</p>';
           return;
+        }
+        document.getElementById('pdf-btn').style.display = '';
+        if (p.facultyId === session.userId) {
+          document.getElementById('edit-link').style.display = '';
+          document.getElementById('submit-btn').style.display = '';
         }
 
         // Viewing someone else's portfolio (College Administrator / IT):
@@ -522,8 +536,9 @@
           setTimeout(() => { if (window.__OBTLP_UI__ && window.__OBTLP_UI__.downloadPdf) window.__OBTLP_UI__.downloadPdf(); }, 400);
         }
       } catch (err) {
-        document.getElementById('picker').style.display = 'block';
-        document.getElementById('picker').innerHTML = '<p>Could not load this OBTLP.</p>';
+        clearTimeout(slowTimer);
+        picker.style.display = 'block';
+        picker.innerHTML = '<p>Could not load this OBTLP.</p>';
         ui.notifyError(err);
       }
     })();
