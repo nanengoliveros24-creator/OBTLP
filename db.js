@@ -249,6 +249,9 @@
     deleteFeedback: (id, fid) => req(`/api/portfolios/${encodeURIComponent(id)}/feedback/${encodeURIComponent(fid)}`, { method: 'DELETE' }),
     saveCurriculum: (programId, curriculum) => req(`/api/programs/${encodeURIComponent(programId)}/curriculum`, { method: 'PUT', body: JSON.stringify({ curriculum }) }),
     getCurriculumCoverage: (qs) => req(`/api/curriculum/coverage?${qs}`),
+    createCurriculum: (programId, body) => req(`/api/programs/${encodeURIComponent(programId)}/curricula`, { method: 'POST', body: JSON.stringify(body) }),
+    updateCurriculum: (programId, cid, body) => req(`/api/programs/${encodeURIComponent(programId)}/curricula/${encodeURIComponent(cid)}`, { method: 'PUT', body: JSON.stringify(body) }),
+    deleteCurriculum: (programId, cid, dryRun) => req(`/api/programs/${encodeURIComponent(programId)}/curricula/${encodeURIComponent(cid)}${dryRun ? '?dryRun=1' : ''}`, { method: 'DELETE' }),
 
     // ---- documents ----
     uploadDocument: (portfolioId, { name, dataBase64 }) =>

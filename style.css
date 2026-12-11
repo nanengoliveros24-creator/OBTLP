@@ -1230,3 +1230,9 @@ table.data tbody tr { transition: background-color .12s ease; }
 
 /* Loading icon (e.g. the OBTLP preview while it loads). */
 .svg-icon.spin, svg.spin { animation: spin 1s linear infinite; }
+
+/* Curriculum page: curriculum picker next to the program. */
+.cur-curr { display: flex; align-items: end; gap: 0.5rem; flex-wrap: wrap; }
+.cur-curr-actions { display: flex; gap: 0.5rem; }
+#curr-note { flex-basis: 100%; }
+.cur-none #add-form, .cur-none #plan-actions { display: none !important; }

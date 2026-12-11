@@ -531,6 +531,9 @@
           window.location.href = staff
             ? `admin.html?open=${encodeURIComponent(n.portfolioId)}`
             : `portfolio-preview.html?id=${encodeURIComponent(n.portfolioId)}`;
+        } else if (n.kind === 'course-template') {
+          closePanel();
+          window.location.href = 'it-admin.html?tab=templates';
         } else if (n.kind === 'deadline' || /deadline/i.test(n.title || '')) {
           // Deadlines: the list on Reports (staff) or the banner on the
           // faculty dashboard.

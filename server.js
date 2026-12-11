@@ -1046,6 +1046,187 @@ function sanitizeCurriculum(list) {
   });
 }
 
+// ---------- Curricula (several per program) ----------
+// A program can follow more than one curriculum at a time: when it is
+// revised, the new one is for incoming students while the older years
+// finish the old one. Each curriculum has its own plan of study.
+//   program.curricula = [{ id, name, effectiveYear, status: 'active'|'retired',
+//                          courses: [rows], updatedAt, updatedBy }]
+// program.curriculum stays as every course of the ACTIVE curricula, for
+// the pages that only need "is this course in the program's plan".
+//
+// Course templates follow the active curricula:
+//   - a course with no template gets one, marked needsContent, and the
+//     college's Department Chair is told to fill it in;
+//   - a course that is in no active curriculum any more is phasedOut
+//     (hidden when faculty start a new OBTLP; old OBTLPs stay);
+//   - a phased-out course that comes back is active again, content and all.
+const CURRICULUM_STATUSES = ['active', 'retired'];
+
+function programCurricula(program) {
+  if (!Array.isArray(program.curricula)) {
+    // Older data had one unnamed plan of study.
+    const old = Array.isArray(program.curriculum) ? program.curriculum : [];
+    program.curricula = old.length || program.curriculumUpdatedAt
+      ? [{ id: `cv_${program.id}`, name: 'Current Curriculum', effectiveYear: '', status: 'active', courses: old, updatedAt: program.curriculumUpdatedAt || null, updatedBy: program.curriculumUpdatedBy || '' }]
+      : [];
+  }
+  return program.curricula;
+}
+
+// A copy of the program with its curricula filled in (for reading).
+function programView(program) {
+  const copy = JSON.parse(JSON.stringify(program));
+  programCurricula(copy);
+  return copy;
+}
+
+function activeCourseMap(program) {
+  const map = new Map();
+  programCurricula(program).filter((c) => c.status === 'active').forEach((c) => {
+    (c.courses || []).forEach((r) => { const k = r.courseCode.toLowerCase(); if (!map.has(k)) map.set(k, r); });
+  });
+  return map;
+}
+
+function refreshCurriculumMirror(program, actorName) {
+  const seen = new Set();
+  program.curriculum = [];
+  programCurricula(program).filter((c) => c.status === 'active').forEach((c) => {
+    (c.courses || []).forEach((r) => {
+      const k = `${r.yearLevel}|${r.semester}|${r.courseCode.toLowerCase()}`;
+      if (!seen.has(k)) { seen.add(k); program.curriculum.push(r); }
+    });
+  });
+  program.curriculumUpdatedAt = store.nowIso();
+  if (actorName) program.curriculumUpdatedBy = actorName;
+}
+
+// The course template a program's course uses: the program's own, else a
+// college-wide (or university-wide) one with the same code.
+function courseTemplateFor(db, program, code) {
+  const lc = String(code || '').toLowerCase();
+  const all = (db.courseTemplates || []).filter((t) => String(t.courseCode || '').toLowerCase() === lc);
+  return all.find((t) => t.programId === program.id)
+    || all.find((t) => !t.programId && t.departmentId === program.departmentId)
+    || all.find((t) => !t.programId && !t.departmentId)
+    || null;
+}
+
+// Brings course templates in line with the program's active curricula.
+// prevCodes: course codes (lower case) active before the change. With
+// apply=false nothing is changed; the result says what would happen.
+function syncCurriculumTemplates(db, ctx, program, prevCodes, apply) {
+  const now = activeCourseMap(program);
+  const changes = { added: [], phasedOut: [], reactivated: [] };
+  now.forEach((row, code) => {
+    const tpl = courseTemplateFor(db, program, code);
+    if (!tpl) {
+      // The same course in another program of the college (e.g. CCS101 in
+      // BSCS and BSIT): start from its content, so only the differences
+      // need editing.
+      const donor = (db.courseTemplates || []).find((t) => String(t.courseCode || '').toLowerCase() === code
+        && t.departmentId === program.departmentId && !t.needsContent);
+      const donorProgram = donor ? (db.programs || []).find((p) => p.id === donor.programId) : null;
+      changes.added.push({ courseCode: row.courseCode, courseTitle: row.courseTitle, copiedFrom: donor ? (donorProgram ? donorProgram.name : 'the college') : '' });
+      if (apply && donor) {
+        const copy = JSON.parse(JSON.stringify(donor));
+        ['_id', 'phasedOut', 'phasedOutAt', 'needsContent'].forEach((k) => delete copy[k]);
+        db.courseTemplates.push(Object.assign(copy, {
+          id: store.nextId('tpl'),
+          programId: program.id,
+          departmentId: program.departmentId || '',
+          courseTitle: row.courseTitle || donor.courseTitle,
+          copiedFromId: donor.id,
+          createdFrom: 'curriculum',
+          updatedBy: ctx.user.id,
+          createdAt: store.nowIso(),
+          updatedAt: store.nowIso()
+        }));
+      } else if (apply) {
+        if (!db.courseTemplates) db.courseTemplates = [];
+        const category = sanitizeCategory(row.courseCategory);
+        db.courseTemplates.push(Object.assign(blankStructuredFields(), {
+          id: store.nextId('tpl'),
+          courseCode: row.courseCode,
+          courseTitle: row.courseTitle,
+          description: '', objectives: [], outcomes: [], syllabus: '', teachingMaterials: [], references: [],
+          departmentId: program.departmentId || '',
+          programId: program.id,
+          obtlpTemplateId: resolveObtlpTemplateId(db, program.departmentId || '', program.id, category),
+          courseCategory: category,
+          officialMeta: sanitizeOfficialMeta({ creditUnits: row.units ? `${row.units} units` : '' }),
+          needsContent: true,
+          createdFrom: 'curriculum',
+          updatedBy: ctx.user.id,
+          createdAt: store.nowIso(),
+          updatedAt: store.nowIso()
+        }));
+      }
+    } else if (tpl.phasedOut) {
+      changes.reactivated.push({ courseCode: tpl.courseCode, courseTitle: tpl.courseTitle });
+      if (apply) { delete tpl.phasedOut; delete tpl.phasedOutAt; }
+    }
+  });
+  prevCodes.forEach((code) => {
+    if (now.has(code)) return;
+    // Only the program's own template: a shared (college / GE) one may
+    // still be used by other programs.
+    const tpl = (db.courseTemplates || []).find((t) => t.programId === program.id && String(t.courseCode || '').toLowerCase() === code);
+    if (!tpl || tpl.phasedOut) return;
+    changes.phasedOut.push({ courseCode: tpl.courseCode, courseTitle: tpl.courseTitle });
+    if (apply) { tpl.phasedOut = true; tpl.phasedOutAt = store.nowIso(); }
+  });
+  const blank = changes.added.filter((a) => !a.copiedFrom);
+  if (apply && blank.length) {
+    const codes = blank.map((a) => a.courseCode).join(', ');
+    (db.users || []).filter((u) => u.role === 'chair' && u.departmentId === program.departmentId && (!u.programId || u.programId === program.id))
+      .forEach((u) => pushNotification(db, {
+        userId: u.id,
+        title: 'New Course Needs Content',
+        message: `${codes} ${blank.length === 1 ? 'was' : 'were'} added to the ${program.name} curriculum. Fill in the course content in Course Templates so faculty can make the OBTLP.`,
+        kind: 'course-template'
+      }));
+  }
+  if (apply && (changes.added.length || changes.phasedOut.length || changes.reactivated.length)) {
+    const parts = [];
+    if (changes.added.length) parts.push(`new: ${changes.added.map((a) => a.courseCode).join(', ')}`);
+    if (changes.phasedOut.length) parts.push(`phased out: ${changes.phasedOut.map((a) => a.courseCode).join(', ')}`);
+    if (changes.reactivated.length) parts.push(`back in use: ${changes.reactivated.map((a) => a.courseCode).join(', ')}`);
+    pushAudit(db, { actor: ctx.user.id, action: 'template-update', portfolioId: null, detail: `${program.name} course templates updated from the curriculum (${parts.join('; ')})` });
+  }
+  return changes;
+}
+
+// Runs a curriculum change: on a copy for a preview (dryRun), for real
+// otherwise. change(program) edits the program's curricula.
+function applyCurriculumChange(db, ctx, program, dryRun, change, auditText) {
+  const target = dryRun ? JSON.parse(JSON.stringify(program)) : program;
+  const prevCodes = new Set(activeCourseMap(target).keys());
+  change(target);
+  if (dryRun) {
+    return { status: 200, data: { dryRun: true, changes: syncCurriculumTemplates(db, ctx, target, prevCodes, false) } };
+  }
+  refreshCurriculumMirror(target, ctx.user.name);
+  const changes = syncCurriculumTemplates(db, ctx, target, prevCodes, true);
+  pushAudit(db, { actor: ctx.user.id, action: 'curriculum-update', portfolioId: null, detail: auditText(target) });
+  return { status: 200, data: Object.assign(programView(target), { changes }) };
+}
+
+function sanitizeCurriculumMeta(body, current) {
+  const out = {};
+  if (body.name !== undefined || !current) {
+    out.name = String(body.name || '').trim().slice(0, 120);
+    if (!out.name) throw { status: 400, message: 'Give the curriculum a name, e.g. "BSIT Curriculum 2026".' };
+  }
+  if (body.effectiveYear !== undefined) out.effectiveYear = String(body.effectiveYear || '').trim().slice(0, 20);
+  if (body.status !== undefined) {
+    if (!CURRICULUM_STATUSES.includes(body.status)) throw { status: 400, message: 'Status must be active or retired.' };
+    out.status = body.status;
+  }
+  return out;
+}
+
 function canEditCurriculum(db, user, program) {
   if (user.role === 'vpaa') return true;
   if (user.role === 'admin') return !user.departmentId || user.departmentId === program.departmentId;
@@ -1603,7 +1784,7 @@ const routes = {
       const deptId = query.get ? query.get('departmentId') : null;
       let programs = db.programs || [];
       if (deptId) programs = programs.filter((p) => p.departmentId === deptId);
-      return { status: 200, data: programs };
+      return { status: 200, data: programs.map(programView) };
     }
   },
 
@@ -1672,11 +1853,87 @@ const routes = {
       const program = (db.programs || []).find((p) => p.id === params.id);
       if (!program) throw { status: 404, message: 'Program not found.' };
       if (!canEditCurriculum(db, ctx.user, program)) throw { status: 403, message: 'You can only manage the curriculum of your own college or program.' };
-      program.curriculum = sanitizeCurriculum(body.curriculum);
-      program.curriculumUpdatedAt = store.nowIso();
-      program.curriculumUpdatedBy = ctx.user.name;
-      pushAudit(db, { actor: ctx.user.id, action: 'curriculum-update', portfolioId: null, detail: `Updated the ${program.name} plan of study (${program.curriculum.length} courses)` });
-      return { status: 200, data: program };
+      // Older single plan of study: edits the first active curriculum
+      // (made if there is none).
+      const courses = sanitizeCurriculum(body.curriculum);
+      return applyCurriculumChange(db, ctx, program, body.dryRun === true, (prog) => {
+        const list = programCurricula(prog);
+        let cur = list.find((c) => c.status === 'active');
+        if (!cur) { cur = { id: store.nextId('cv'), name: 'Current Curriculum', effectiveYear: '', status: 'active', courses: [] }; list.push(cur); }
+        cur.courses = courses;
+        cur.updatedAt = store.nowIso();
+        cur.updatedBy = ctx.user.name;
+      }, (prog) => `Updated the ${prog.name} plan of study (${courses.length} courses)`);
+    }
+  },
+
+  // A new curriculum for a program (optionally starting from another one).
+  'POST /api/programs/:id/curricula': {
+    auth: true,
+    roles: ['chair', 'admin', 'vpaa'],
+    handler: (db, ctx, query, body, params) => {
+      const program = (db.programs || []).find((p) => p.id === params.id);
+      if (!program) throw { status: 404, message: 'Program not found.' };
+      if (!canEditCurriculum(db, ctx.user, program)) throw { status: 403, message: 'You can only manage the curriculum of your own college or program.' };
+      const meta = sanitizeCurriculumMeta(body, null);
+      const from = body.copyFromId ? programCurricula(programView(program)).find((c) => c.id === String(body.copyFromId)) : null;
+      if (body.copyFromId && !from) throw { status: 404, message: 'The curriculum to copy from was not found.' };
+      const id = store.nextId('cv');
+      const res = applyCurriculumChange(db, ctx, program, body.dryRun === true, (prog) => {
+        programCurricula(prog).push({
+          id,
+          name: meta.name,
+          effectiveYear: meta.effectiveYear || '',
+          status: meta.status || 'active',
+          courses: from ? sanitizeCurriculum(from.courses).map((r) => Object.assign(r, { id: store.nextId('cur') })) : [],
+          updatedAt: store.nowIso(),
+          updatedBy: ctx.user.name
+        });
+      }, (prog) => `Added the curriculum "${meta.name}" to ${prog.name}${from ? ` (copied from "${from.name}")` : ''}`);
+      if (!res.data.dryRun) { res.status = 201; res.data.curriculumId = id; }
+      return res;
+    }
+  },
+
+  // Rename, set the effective year, retire / reactivate, or save the plan
+  // of study of one curriculum. dryRun: true only says what would change.
+  'PUT /api/programs/:id/curricula/:cid': {
+    auth: true,
+    roles: ['chair', 'admin', 'vpaa'],
+    handler: (db, ctx, query, body, params) => {
+      const program = (db.programs || []).find((p) => p.id === params.id);
+      if (!program) throw { status: 404, message: 'Program not found.' };
+      if (!canEditCurriculum(db, ctx.user, program)) throw { status: 403, message: 'You can only manage the curriculum of your own college or program.' };
+      if (!programCurricula(programView(program)).some((c) => c.id === params.cid)) throw { status: 404, message: 'Curriculum not found.' };
+      const meta = sanitizeCurriculumMeta(body, true);
+      const courses = body.courses !== undefined ? sanitizeCurriculum(body.courses) : null;
+      let name = '';
+      return applyCurriculumChange(db, ctx, program, body.dryRun === true, (prog) => {
+        const cur = programCurricula(prog).find((c) => c.id === params.cid);
+        Object.assign(cur, meta);
+        if (courses) cur.courses = courses;
+        cur.updatedAt = store.nowIso();
+        cur.updatedBy = ctx.user.name;
+        name = cur.name;
+      }, (prog) => `Updated the curriculum "${name}" of ${prog.name}${meta.status ? ` (${meta.status})` : ''}${courses ? ` — ${courses.length} courses` : ''}`);
+    }
+  },
+
+  'DELETE /api/programs/:id/curricula/:cid': {
+    auth: true,
+    roles: ['chair', 'admin', 'vpaa'],
+    handler: (db, ctx, query, body, params) => {
+      const program = (db.programs || []).find((p) => p.id === params.id);
+      if (!program) throw { status: 404, message: 'Program not found.' };
+      if (!canEditCurriculum(db, ctx.user, program)) throw { status: 403, message: 'You can only manage the curriculum of your own college or program.' };
+      if (!programCurricula(programView(program)).some((c) => c.id === params.cid)) throw { status: 404, message: 'Curriculum not found.' };
+      let name = '';
+      return applyCurriculumChange(db, ctx, program, query.get('dryRun') === '1', (prog) => {
+        const list = programCurricula(prog);
+        const i = list.findIndex((c) => c.id === params.cid);
+        name = list[i].name;
+        list.splice(i, 1);
+      }, (prog) => `Deleted the curriculum "${name}" of ${prog.name}`);
     }
   },
 
@@ -1690,7 +1947,12 @@ const routes = {
       const academicYear = String(query.get('academicYear') || '').trim();
       const semester = String(query.get('semester') || '').trim();
       const userById = new Map((db.users || []).map((u) => [u.id, u]));
-      const rows = (program.curriculum || []).filter((r) => !semester || r.semester === semester).map((r) => {
+      // One curriculum, or every active one (the program's whole plan).
+      const curriculumId = String(query.get('curriculumId') || '');
+      const chosen = curriculumId ? programCurricula(programView(program)).find((c) => c.id === curriculumId) : null;
+      if (curriculumId && !chosen) throw { status: 404, message: 'Curriculum not found.' };
+      const planRows = chosen ? (chosen.courses || []) : (programView(program).curriculum || []);
+      const rows = planRows.filter((r) => !semester || r.semester === semester).map((r) => {
         const code = r.courseCode.toLowerCase();
         const matches = (db.portfolios || []).filter((p) => String(p.courseCode || '').trim().toLowerCase() === code
           && inAdminScope(db, ctx.user, p)
@@ -2007,6 +2269,12 @@ const routes = {
       if (body.classPoliciesOverride !== undefined) tpl.classPoliciesOverride = String(body.classPoliciesOverride || '');
       if (body.effectivityText !== undefined) tpl.effectivityText = String(body.effectivityText || '');
       if (body.officialMeta !== undefined) tpl.officialMeta = sanitizeOfficialMeta(body.officialMeta);
+      // A template made from the curriculum stops "needing content" once
+      // its content is saved.
+      if (tpl.needsContent && ['description', 'outcomes', 'objectives', 'teachingPlan', 'soMap', 'syllabus'].some((k) => body[k] !== undefined)) delete tpl.needsContent;
+      if (body.phasedOut !== undefined) {
+        if (body.phasedOut) { tpl.phasedOut = true; tpl.phasedOutAt = store.nowIso(); } else { delete tpl.phasedOut; delete tpl.phasedOutAt; }
+      }
       tpl.updatedBy = ctx.user.id;
       tpl.updatedAt = store.nowIso();
       pushAudit(db, { actor: ctx.user.id, action: 'template-update', portfolioId: null, detail: `Updated course template for ${tpl.courseCode}` });

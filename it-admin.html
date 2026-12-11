@@ -1380,10 +1380,13 @@
           rows.innerHTML = '<tr><td colspan="5" class="t-muted" style="padding:1.5rem;">No course templates yet. Create one so new OBTLPs can auto-populate.</td></tr>';
           return;
         }
+        // Needs content first, phased out last.
+        const rank = (t) => (t.phasedOut ? 2 : t.needsContent ? 0 : 1);
+        templatesCache.sort((a, b) => rank(a) - rank(b));
         rows.innerHTML = templatesCache.map((t) => `
           <tr>
             <td><span class="cell-strong">${esc(t.courseCode)}</span></td>
-            <td class="t-muted">${esc(t.courseTitle || '—')}</td>
+            <td class="t-muted">${esc(t.courseTitle || '—')}${t.needsContent && !t.phasedOut ? ' <span class="badge badge-revision" title="Added from the curriculum. Edit it to fill in the course content.">Needs content</span>' : ''}${t.phasedOut ? ' <span class="badge badge-draft" title="In no active curriculum. Faculty no longer see it when starting a new OBTLP; old OBTLPs stay.">Phased out</span>' : ''}</td>
             <td class="t-muted">${esc(scopeLabel(departmentsCache, programsCache, t.departmentId, t.programId, '—'))}</td>
             <td class="t-muted">${fmtDate(t.updatedAt)}</td>
             <td>

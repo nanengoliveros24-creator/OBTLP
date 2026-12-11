@@ -479,8 +479,9 @@
         if (programId) {
           // Only the selected program's official template courses.
           // "+ Create New Course" is still available for anything else.
+          // Phased-out courses (in no active curriculum) are not offered.
           list = courseTemplates
-            .filter((t) => t.programId === programId)
+            .filter((t) => t.programId === programId && !t.phasedOut)
             .map((t) => ({ code: t.courseCode, title: t.courseTitle }))
             .sort((a, b) => a.code.localeCompare(b.code));
         } else {
